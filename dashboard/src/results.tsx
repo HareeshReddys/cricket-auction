@@ -86,5 +86,5 @@ function PlayerPhoto({ p }: { p: Player }) {
   return p.photo && !failed ? <a className="spectator-photo" href={p.originalPhoto || p.photo} target="_blank" rel="noopener noreferrer" aria-label={`Open original photo of ${p.name}`}><img src={p.originalPhoto || p.photo} alt={p.name} loading="lazy" onError={() => setFailed(true)} /></a> : <div className="spectator-photo photo-fallback" aria-label={`No photo for ${p.name}`}>{initials(p.name)}</div>;
 }
 function SoldPlayer({ p }: { p: Player }) {
-  return <article className="squad-player"><div className="squad-photo-wrap"><PlayerPhoto p={p} /><div className="sold-price-tag"><span>SOLD FOR</span><strong>{money(p.soldPrice)}</strong></div></div><div className="squad-player-info"><h3>{p.name}</h3></div></article>;
+  return <article className="squad-player squad-player-compact"><PlayerPhoto p={p} /><div className="squad-player-info"><h3>{p.name}</h3><p className="squad-sale-amount"><span>Sold for</span><strong>{money(p.soldPrice)}</strong></p></div></article>;
 }
