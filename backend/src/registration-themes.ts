@@ -1,0 +1,17 @@
+export const registrationThemes = [
+  { id: 'midnight', name: 'Midnight Stadium', mood: 'Navy, sea glass & gold', layout: 'classic', bg: '#090f1c', surface: '#142137', accent: '#67dfc4', accentInk: '#09252c', ink: '#edf2fa', muted: '#a4b8d0', hero: 'linear-gradient(120deg,#172c49,#183b46)', radius: '18px' },
+  { id: 'sapphire', name: 'Royal Sapphire', mood: 'Royal blue & platinum', layout: 'split', bg: '#090f28', surface: '#152246', accent: '#8dbdff', accentInk: '#102445', ink: '#f0f5ff', muted: '#b0c1df', hero: 'linear-gradient(135deg,#243d83,#15234b)', radius: '12px' },
+  { id: 'emerald', name: 'Emerald League', mood: 'Deep green & mint', layout: 'spotlight', bg: '#071b16', surface: '#12352b', accent: '#8fe5ba', accentInk: '#123226', ink: '#edf9f0', muted: '#adcab9', hero: 'radial-gradient(ellipse at top right,#277856,#102f29)', radius: '24px' },
+  { id: 'sunset', name: 'Sunset Strikers', mood: 'Burnt orange & warm sand', layout: 'split', bg: '#20110e', surface: '#3a241f', accent: '#ffb582', accentInk: '#402113', ink: '#fff4e9', muted: '#d6b8a8', hero: 'linear-gradient(125deg,#8f4025,#3b1d24)', radius: '16px' },
+  { id: 'burgundy', name: 'Burgundy Royals', mood: 'Wine red & champagne', layout: 'classic', bg: '#1e0e19', surface: '#382033', accent: '#eac58b', accentInk: '#3c2516', ink: '#fcf2f7', muted: '#d0afc0', hero: 'linear-gradient(115deg,#702b48,#301b34)', radius: '10px' },
+  { id: 'violet', name: 'Violet Voltage', mood: 'Electric violet & lilac', layout: 'spotlight', bg: '#140e2c', surface: '#292047', accent: '#c5afff', accentInk: '#2e1c54', ink: '#f5f1ff', muted: '#bfb2db', hero: 'radial-gradient(ellipse at top,#633ec2,#251b4c)', radius: '22px' },
+  { id: 'ocean', name: 'Ocean United', mood: 'Lagoon teal & aqua', layout: 'classic', bg: '#071b25', surface: '#123342', accent: '#78deeb', accentInk: '#10333c', ink: '#ecfaff', muted: '#a3c5d2', hero: 'linear-gradient(135deg,#14586d,#103849)', radius: '20px' },
+  { id: 'graphite', name: 'Graphite Club', mood: 'Charcoal & silver', layout: 'minimal', bg: '#131417', surface: '#23262d', accent: '#d6dde8', accentInk: '#252b34', ink: '#f4f5f7', muted: '#b1bac7', hero: 'linear-gradient(120deg,#343a46,#1a1e25)', radius: '8px' },
+  { id: 'forest', name: 'Forest Champions', mood: 'Pine green & antique gold', layout: 'split', bg: '#121c13', surface: '#253629', accent: '#dfd18e', accentInk: '#343014', ink: '#f2f6e9', muted: '#b4c7ae', hero: 'linear-gradient(135deg,#3f5736,#1c352d)', radius: '14px' },
+  { id: 'rose', name: 'Rose Arena', mood: 'Dusty rose & soft coral', layout: 'spotlight', bg: '#23121e', surface: '#432c3d', accent: '#ffb6cf', accentInk: '#492032', ink: '#fff1f7', muted: '#d9b6c7', hero: 'radial-gradient(ellipse at top right,#85465f,#3a253e)', radius: '26px' },
+  { id: 'bronze', name: 'Desert Legends', mood: 'Bronze & sandstone', layout: 'minimal', bg: '#211a13', surface: '#3a3025', accent: '#ecc28d', accentInk: '#44301b', ink: '#fff5e6', muted: '#d0bca4', hero: 'linear-gradient(125deg,#725131,#33291e)', radius: '6px' },
+  { id: 'arctic', name: 'Arctic Eleven', mood: 'Ice blue & midnight steel', layout: 'classic', bg: '#0d1b29', surface: '#20384b', accent: '#a0e2ff', accentInk: '#18394b', ink: '#effaff', muted: '#b3cddd', hero: 'linear-gradient(120deg,#385f7f,#172f46)', radius: '24px' },
+] as const;
+export function registrationTheme(id: string | undefined) {
+  return registrationThemes.find(theme => theme.id === id) || registrationThemes[0];
+}

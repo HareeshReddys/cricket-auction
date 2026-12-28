@@ -1,6 +1,11 @@
+import { registrationThemes } from "./registration-themes.ts";
+import { defaultRegistrationDisplay, registrationBuiltIns, type RegistrationConfiguration, type RegistrationExtraField } from "./registration-fields.ts";
 export const roles = ["Batsman", "Bowler", "All-Rounder", "Wicket Keeper"];
-export type Settings = {
+export type Settings = RegistrationConfiguration & {
   banner: string;
+  logo: string;
+  registrationTheme: string;
+  registrationBackground: string;
   date: string;
   venue: string;
   fee: number;
@@ -18,6 +23,12 @@ export type Settings = {
 };
 export const defaults: Settings = {
   banner: "",
+  logo: "",
+  registrationTheme: "midnight",
+  registrationBackground: "",
+  hiddenRegistrationFields: [],
+  registrationDisplay: defaultRegistrationDisplay,
+  registrationFields: [],
   date: "",
   venue: "",
   fee: 222,
@@ -68,6 +79,31 @@ export function settingsOf(value: any): Settings {
   s.terms = text(s.terms, 6000);
   s.qr = text(s.qr, 250);
   s.banner = text(s.banner, 250);
+  s.logo = text(s.logo, 250);
+  s.registrationBackground = text(s.registrationBackground, 250);
+  if (s.registrationBackground && !/^\/api\/assets\/[a-zA-Z0-9-]+$/.test(s.registrationBackground))
+    throw new AppError("Upload a registration background image first.");
+  if (!Array.isArray(s.hiddenRegistrationFields) || s.hiddenRegistrationFields.length > registrationBuiltIns.length || s.hiddenRegistrationFields.some((id: string) => !registrationBuiltIns.some(field => field.id === id)))
+    throw new AppError("Choose valid registration fields.");
+  s.hiddenRegistrationFields = [...new Set(s.hiddenRegistrationFields)];
+  if (!s.registrationDisplay || typeof s.registrationDisplay !== 'object' || Array.isArray(s.registrationDisplay)) throw new AppError("Invalid registration display options.");
+  s.registrationDisplay = Object.fromEntries(Object.entries(defaultRegistrationDisplay).map(([key, value]) => [key, typeof s.registrationDisplay[key] === 'boolean' ? s.registrationDisplay[key] : value]));
+  if (!Array.isArray(s.registrationFields) || s.registrationFields.length > 12) throw new AppError("Add up to 12 custom registration features.");
+  const featureIds = new Set();
+  s.registrationFields = s.registrationFields.map((field: any) => {
+    if (!field || typeof field !== 'object' || !/^[a-zA-Z0-9_-]{1,40}$/.test(field.id) || ['__proto__','constructor','prototype'].includes(field.id) || featureIds.has(field.id) || !['text','textarea','number','date','select','checkbox','info'].includes(field.type)) throw new AppError("Invalid or duplicate registration feature.");
+    featureIds.add(field.id);
+    const rawOptions = field.type === 'select' ? field.options : [];
+    if (!Array.isArray(rawOptions) || rawOptions.length > 25) throw new AppError("Dropdown features need 1–20 options.");
+    const options = [...new Set(rawOptions.map((value: unknown) => text(value, 120)).filter(Boolean))];
+    if (options.length > 20 || (field.type === 'select' && !options.length)) throw new AppError("Dropdown features need 1–20 options.");
+    return { id: field.id, label: text(field.label, 100, true), type: field.type, required: field.type !== 'info' && field.required === true, options, content: text(field.content, 2000) };
+  });
+  s.registrationTheme = text(s.registrationTheme, 40, true);
+  if (!registrationThemes.some(theme => theme.id === s.registrationTheme))
+    throw new AppError("Choose one of the available registration themes.");
+  if (s.logo && !/^\/api\/assets\/[a-zA-Z0-9-]+$/.test(s.logo))
+    throw new AppError("Upload a tournament logo first.");
   if (s.banner && !/^\/api\/assets\/[a-zA-Z0-9-]+$/.test(s.banner))
     throw new AppError("Upload a tournament banner first.");
   if (s.qr && !/^\/api\/assets\/[a-zA-Z0-9-]+$/.test(s.qr))
@@ -80,6 +116,24 @@ export function settingsOf(value: any): Settings {
     throw new AppError("Add payment details before opening paid registration.");
   if (s.archived) s.registrationOpen = false;
   return s;
+}
+export function registrationAnswers(fields: RegistrationExtraField[] = [], input: unknown): Record<string, string | number | boolean> {
+  let answers: any = input || {};
+  if (typeof answers === 'string') { try { answers = JSON.parse(answers); } catch { throw new AppError("Invalid registration answers."); } }
+  if (!answers || typeof answers !== 'object' || Array.isArray(answers)) throw new AppError("Invalid registration answers.");
+  const saved: Record<string, string | number | boolean> = Object.create(null);
+  for (const field of fields) {
+    if (field.type === 'info') continue;
+    const value = answers[field.id];
+    if (field.type === 'checkbox') { const checked = value === true || value === 'on'; if (field.required && !checked) throw new AppError(`Confirm ${field.label}.`); saved[field.id] = checked; continue; }
+    const response = text(value, field.type === 'textarea' ? 2000 : 500, field.required);
+    if (!response) { saved[field.id] = ''; continue; }
+    if (field.type === 'select' && !field.options.includes(response)) throw new AppError(`Choose a valid ${field.label}.`);
+    if (field.type === 'date' && (!/^\d{4}-\d{2}-\d{2}$/.test(response) || !Number.isFinite(Date.parse(response)) || new Date(response).toISOString().slice(0,10) !== response)) throw new AppError(`Enter a valid ${field.label}.`);
+    if (field.type === 'number') { const n = Number(response); if (!Number.isFinite(n) || Math.abs(n) > 1e9) throw new AppError(`Enter a valid ${field.label}.`); saved[field.id] = n; }
+    else saved[field.id] = response;
+  }
+  return saved;
 }
 export function normalizeAuction(
   teams: any[],
@@ -102,11 +156,15 @@ export function normalizeAuction(
     ids.add(id);
     if (!/^#[0-9a-f]{6}$/i.test(t.color))
       throw new AppError("Invalid team color.");
+    const logo = text(t.logo, 250);
+    if (logo && !/^\/api\/assets\/[a-zA-Z0-9-]+$/.test(logo))
+      throw new AppError("Upload a team logo first.");
     return {
       id,
       name: text(t.name, 80, true),
       color: t.color,
       initialBudget: amount(t.initialBudget),
+      logo,
       budget: 0,
     };
   });

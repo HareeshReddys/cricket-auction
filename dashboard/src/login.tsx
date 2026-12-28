@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { ArrowRight, LoaderCircle, ShieldCheck } from "lucide-react";
 import { request, saveSession, route } from "./client";
 import { Field } from "./studio";
+import { BrandLogo, FollowButton } from "./brand";
+import SocialFooter from "./social-footer";
 export default function Login({
   mode = "login",
   token = "",
@@ -43,9 +45,7 @@ export default function Login({
   }
   return (
     <div className="auth-shell">
-      <a className="logo" href={route("/")}>
-        <span className="logo-mark">b.</span>boundary
-      </a>
+      <BrandLogo edition="ORGANIZER ACCESS" />
       <div className="auth-card panel">
         <ShieldCheck size={32} />
         <span className="eyebrow">YOUR TOURNAMENT. YOUR WORKSPACE.</span>
@@ -132,7 +132,8 @@ export default function Login({
           Looking to play? Player registration is public ↗
         </a>
       </div>
-      <p className="auth-caption">Made for the love of the game.</p>
+      <div className="auth-follow"><FollowButton /></div>
+      <SocialFooter />
     </div>
   );
 }

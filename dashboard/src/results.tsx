@@ -1,178 +1,94 @@
 "use client";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, type CSSProperties } from "react";
+import { ArrowLeft, ArrowUpRight, Radio, Trophy, Users, Wallet, MapPin, CalendarDays, ChevronRight } from "lucide-react";
 import { route } from "./client";
 import { request, money } from "./studio";
+import SocialFooter from "./social-footer";
+import { BrandLogo, FollowButton } from "./brand";
+import { roles } from "../../backend/src/domain";
+import EntityLogo from "./entity-logo";
+
+type Player = { playerNumber: string; hometown: string; availability: string; id: string; name: string; role: string; photo: string; originalPhoto: string; status: string; soldTo: string | null; soldPrice: number; basePrice: number };
+type Team = { id: string; name: string; color: string; budget: number; initialBudget: number; logo?: string };
+type LiveData = { version: string | number; teams: Team[]; players: Player[]; currentPlayer: Player | null };
 export default function Live({ id }: { id: string }) {
-  const [t, setT] = useState<any>(null),
-    [data, setData] = useState<any>(null),
-    [error, setError] = useState(""),
-    [last, setLast] = useState("");
-  const revision = useRef(-1);
+  const [t, setT] = useState<any>(null), [data, setData] = useState<LiveData | null>(null),
+    [error, setError] = useState(""), [last, setLast] = useState(""), [selectedId, setSelectedId] = useState<string | null>(null), [roleFilter, setRoleFilter] = useState("All");
+  const revision = useRef<string | number>(-1);
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout>;
+    revision.current = -1; setData(null); setT(null); setSelectedId(null); setRoleFilter("All"); setError("");
     async function tick() {
       try {
         if (document.visibilityState === "visible") {
-          const d = await request(
-            "/api/tournaments/" + id + "/live?version=" + revision.current,
-          );
+          const d = await request("/api/tournaments/" + id + "/live?version=" + encodeURIComponent(revision.current));
           if (cancelled) return;
-          if (!d.unchanged) {
-            revision.current = d.version;
-            setData(d);
-          }
-          setLast(new Date().toLocaleTimeString());
-          setError("");
+          if (!d.unchanged) { revision.current = d.version; setData(d); }
+          setLast(new Date().toLocaleTimeString()); setError("");
         }
-      } catch (e: any) {
-        if (!cancelled) setError(e.message);
-      } finally {
-        if (!cancelled) timer = setTimeout(tick, 3000);
-      }
+      } catch (e: any) { if (!cancelled) setError(e.message); }
+      finally { if (!cancelled) timer = setTimeout(tick, 3000); }
     }
-    request("/api/tournaments/" + id)
-      .then((d) => {
-        if (!cancelled) setT(d.tournament);
-      })
-      .catch((e) => setError(e.message));
+    request("/api/tournaments/" + id).then(d => { if (!cancelled) setT(d.tournament); })
+      .catch(e => { if (!cancelled) setError(e.message); });
     tick();
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
+    return () => { cancelled = true; clearTimeout(timer); };
   }, [id]);
+  const selected = data?.teams.find(team => team.id === selectedId);
+  const squad = data?.players.filter(p => p.soldTo === selected?.id) || [];
+  const totalSpent = data?.teams.reduce((sum, team) => sum + team.initialBudget - team.budget, 0) || 0;
+  const roster = selected ? squad : data?.players || [];
+  const filteredTeams = data?.teams.filter(team => roleFilter === "All" || data.players.some(p => p.soldTo === team.id && p.role === roleFilter)) || [];
+  function openTeam(teamId: string | null) { setSelectedId(teamId); }
+  const roleGroups = [...roles, ...new Set(squad.map(p => p.role).filter(role => !roles.includes(role)))];
   return (
-    <div className="public-shell">
-      <header className="public-top">
-        <a className="logo" href="#/">
-          <span className="logo-mark">b.</span>boundary
-        </a>
-        {t?.settings.registrationOpen && (
-          <a href={route("/register/" + id)}>Player registration ↗</a>
-        )}
-      </header>
-      <section className="public-hero">
-        <span className="eyebrow">THE AUCTION. AS IT HAPPENS.</span>
-        <h1>{t?.name || "Live auction"}</h1>
-        <p>
-          {t?.settings.venue} · {t?.settings.date}
-        </p>
-      </section>
-      {error && (
-        <div className="error" role="alert">
-          {error}
-          {data && " · Showing last received results."}
-        </div>
-      )}
-      {data ? (
-        <>
-          <div className="connection">
-            <i />
-            {error ? "Reconnecting…" : "Auto-updates every 3 seconds"} · Last
-            checked {last}
-          </div>
-          <div className="stats-row">
-            <div className="stat panel">
-              <div>
-                <strong>{data.players.length}</strong>
-                <p>Verified players</p>
+    <div className="spectator-page">
+      <div className="spectator-shell">
+        <header className="spectator-top"><BrandLogo edition="AUCTION LIVE" />
+          <div className="spectator-top-actions"><FollowButton /><span className={"broadcast-status" + (error ? " interrupted" : "")}><i />{error ? "Reconnecting" : data ? "Live coverage" : "Connecting"}</span>{t?.settings.registrationOpen && <a href={route("/register/" + id)}>Register <ArrowUpRight size={14} /></a>}</div>
+        </header>
+        <main>
+          <section className="spectator-hero"><div className="spectator-hero-copy"><span className="spectator-kicker">THE STAGE IS SET. THE GAME IS ON.</span><h1>{t?.name || "Auction night."}</h1><p>Big picks. Bold teams.<br />Follow every winning moment.</p><div className="spectator-meta">{t?.settings.venue && <span><MapPin size={14} />{t.settings.venue}</span>}{t?.settings.date && <span><CalendarDays size={14} />{t.settings.date}</span>}</div></div><div className="hero-emblem" aria-hidden="true"><>{t?.settings.logo ? <EntityLogo src={t.settings.logo} name={t.name} className="live-tournament-logo" /> : <Trophy strokeWidth={1} />}</><span>EVERY PICK<br /><b>CHANGES THE GAME.</b></span></div></section>
+          {error && <div className="spectator-error" role="alert">{error}{data && " · Showing the last received results."}</div>}
+          {data ? <>
+            <section className="spectator-stats" aria-label="Auction summary"><div><Users size={20} /><span><strong>{data.teams.length.toString().padStart(2, "0")}</strong><small>Competing teams</small></span></div><div><Trophy size={20} /><span><strong>{data.players.length.toString().padStart(2, "0")}</strong><small>Players signed</small></span></div><div><Wallet size={20} /><span><strong>{money(totalSpent)}</strong><small>Total auction spend</small></span></div></section>
+            <section className={"on-block" + (data.currentPlayer ? " is-active" : "")} aria-label="Current auction player" aria-live="polite">
+              <div className="on-block-label"><Radio size={18} /><span>{data.currentPlayer ? "ON THE BLOCK" : "FROM THE AUCTION FLOOR"}</span></div>
+              {data.currentPlayer ? <div className="on-block-content"><PlayerPhoto p={data.currentPlayer} /><div><span className="spectator-kicker">BIDDING NOW</span><h2>{data.currentPlayer.name}</h2><PlayerDetails p={data.currentPlayer} /><p>{data.currentPlayer.role}</p></div><div className="on-block-price"><small>Base price</small><strong>{money(data.currentPlayer.basePrice)}</strong><span>Team assignment follows the winning bid</span></div></div> : <div className="on-block-idle"><h2>The next big moment is coming.</h2><p>The current player appears here when the organizer opens a bid or reveals a draw.</p></div>}
+            </section>
+            <div className="live-roster-layout">
+              <aside className="role-sidebar" aria-label="Filter signed players by role">
+                <span className="spectator-kicker">PLAYER ROLES</span>
+                <h2>{selected ? "Squad breakdown" : "Signed players"}</h2>
+                <p>{selected ? selected.name : "Across all teams"}</p>
+                <nav aria-label="Player role filters">
+                  {["All", ...roles].map(role => <button key={role} className={roleFilter === role ? "selected" : ""} aria-pressed={roleFilter === role} onClick={() => setRoleFilter(role)}><span>{role === "All" ? "All players" : role}</span><b>{role === "All" ? roster.length : roster.filter(p => p.role === role).length}</b></button>)}
+                </nav>
+                <small>Completed signings only. Players waiting for a bid stay private.</small>
+              </aside>
+              <div className="live-roster-content">
+            {selected ? <section className="squad-section" aria-labelledby="squad-title"><button className="back-to-teams" onClick={() => openTeam(null)}><ArrowLeft size={16} /> All teams</button><div className="squad-header" style={{ "--team-color": selected.color } as CSSProperties}><EntityLogo src={selected.logo} name={selected.name} className="team-crest" /><div><span className="spectator-kicker">THE SQUAD</span><h2 id="squad-title">{selected.name}</h2><p>{squad.length} {squad.length === 1 ? "player" : "players"} signed · {money(selected.initialBudget - selected.budget)} spent</p></div><div className="squad-budget"><small>Remaining purse</small><strong>{money(selected.budget)}</strong></div></div>{squad.length ? <div className="squad-role-groups">{roleGroups.filter(role => roleFilter === "All" || roleFilter === role).map(role => { const players = squad.filter(p => p.role === role); return players.length ? <section className="squad-role-group" key={role} aria-label={role + " players"}><h3 className="squad-role-heading">{role}<span>{players.length}</span></h3><div className="squad-grid">{players.map(p => <SoldPlayer p={p} key={p.id} />)}</div></section> : null; })}{roleFilter !== "All" && !squad.some(p => p.role === roleFilter) && <div className="spectator-empty"><h3>No {roleFilter.toLowerCase()} signings yet.</h3><p>Choose another role or All players to view the rest of the squad.</p></div>}</div> : <div className="spectator-empty"><Trophy size={30} /><h3>The squad starts here.</h3><p>This team’s confirmed signings will appear after the organizer completes a sale.</p></div>}</section> : <section className="teams-section" aria-labelledby="teams-title"><div className="spectator-section-heading"><div><span className="spectator-kicker">THE CONTENDERS</span><h2 id="teams-title">{roleFilter === "All" ? "Pick a team. Meet the squad." : roleFilter + " signings by team"}</h2></div><span>{filteredTeams.length} teams <ChevronRight size={16} /></span></div><div className="spectator-team-grid">{filteredTeams.map((team, i) => { const count = data.players.filter(p => p.soldTo === team.id && (roleFilter === "All" || p.role === roleFilter)).length; const spent = team.initialBudget - team.budget; return <button className="spectator-team-card" style={{ "--team-color": team.color } as CSSProperties} key={team.id} onClick={() => openTeam(team.id)} aria-label={`View ${team.name} squad, ${count} ${count === 1 ? 'player' : 'players'}`}><div className="team-card-top"><EntityLogo src={team.logo} name={team.name} className="team-crest" /><span>TEAM {(i + 1).toString().padStart(2, "0")}</span><ArrowUpRight size={20} /></div><h3>{team.name}</h3><div className="team-card-info"><span><strong>{count.toString().padStart(2, "0")}</strong> {roleFilter === "All" ? "Players signed" : roleFilter + " signed"}</span><span><strong>{money(team.budget)}</strong> Purse remaining</span></div><div className="purse-track" aria-hidden="true"><i style={{ width: `${team.initialBudget ? Math.max(0, Math.min(100, spent / team.initialBudget * 100)) : 0}%` }} /></div><div className="team-card-bottom"><span>{money(spent)} spent</span><b>View squad <ChevronRight size={14} /></b></div></button>; })}</div>{!!data.teams.length && !filteredTeams.length && <div className="spectator-empty"><h3>No {roleFilter.toLowerCase()} signings yet.</h3><p>Choose All players to see every team.</p></div>}{!data.teams.length && <div className="spectator-empty"><h3>The line-up is taking shape.</h3><p>Teams appear here as the organizer adds them.</p></div>}</section>}
               </div>
             </div>
-            <div className="stat panel">
-              <div>
-                <strong>{data.teams.length}</strong>
-                <p>Teams</p>
-              </div>
-            </div>
-            <div className="stat panel">
-              <div>
-                <strong>
-                  {data.players.filter((p: any) => p.status === "sold").length}
-                </strong>
-                <p>Players sold</p>
-              </div>
-            </div>
-            <div className="stat panel">
-              <div>
-                <strong>
-                  {
-                    data.players.filter((p: any) => p.status === "unsold")
-                      .length
-                  }
-                </strong>
-                <p>Unsold</p>
-              </div>
-            </div>
-          </div>
-          <div className="live-teams">
-            {data.teams.map((team: any) => (
-              <section
-                className="live-team panel"
-                style={{ borderTopColor: team.color }}
-                key={team.id}
-              >
-                <h2>{team.name}</h2>
-                <p>
-                  {money(team.budget)} remaining ·{" "}
-                  {money(team.initialBudget - team.budget)} spent
-                </p>
-                {data.players
-                  .filter((p: any) => p.soldTo === team.id)
-                  .map((p: any) => (
-                    <Player p={p} key={p.id} />
-                  ))}
-                {!data.players.some((p: any) => p.soldTo === team.id) && (
-                  <p>Waiting for the first winning bid.</p>
-                )}
-              </section>
-            ))}
-          </div>
-          {!data.teams.length && (
-            <div className="empty-state">
-              Teams will appear here when the organizer adds them.
-            </div>
-          )}
-          <section className="unsold-list panel">
-            <h2>Available players</h2>
-            {data.players
-              .filter((p: any) => p.status !== "sold")
-              .map((p: any) => (
-                <Player p={p} key={p.id} />
-              ))}
-          </section>
-        </>
-      ) : (
-        !error && <div className="empty-state">Connecting to live results…</div>
-      )}
-      <footer>
-        MADE FOR THE LOVE OF THE GAME.
-        <span>boundary · Cricket Auction Studio</span>
-      </footer>
+            <div className="spectator-sync"><i />{error ? "Connection interrupted" : "Results refresh every 3 seconds"}<span>Last checked {last}</span></div>
+          </> : !error && <div className="spectator-empty" role="status">Connecting to the auction floor…</div>}
+        </main>
+        <SocialFooter />
+      </div>
     </div>
   );
 }
-function Player({ p }: any) {
-  return (
-    <div className="live-player">
-      {p.photo ? (
-        <a href={p.originalPhoto || p.photo} target="_blank" rel="noreferrer">
-          <img src={p.photo} loading="lazy" alt={p.name} />
-        </a>
-      ) : (
-        <span className="player-initial">{p.name[0]}</span>
-      )}
-      <div>
-        <strong>{p.name}</strong>
-        <small>{p.role}</small>
-      </div>
-      <b>
-        {p.status === "sold"
-          ? money(p.soldPrice)
-          : p.status === "unsold"
-            ? "Unsold"
-            : "Awaiting bid"}
-      </b>
-    </div>
-  );
+function initials(name: string) { return name.split(/\s+/).filter(Boolean).slice(0, 2).map(s => s[0]).join("").toUpperCase(); }
+function PlayerPhoto({ p }: { p: Player }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [p.photo]);
+  return p.photo && !failed ? <a className="spectator-photo" href={p.originalPhoto || p.photo} target="_blank" rel="noopener noreferrer" aria-label={`Open original photo of ${p.name}`}><img src={p.photo} alt={p.name} loading="lazy" onError={() => setFailed(true)} /></a> : <div className="spectator-photo photo-fallback" aria-label={`No photo for ${p.name}`}>{initials(p.name)}</div>;
+}
+function SoldPlayer({ p }: { p: Player }) {
+  return <article className="squad-player"><div className="squad-photo-wrap"><PlayerPhoto p={p} /><div className="sold-price-tag"><span>SOLD FOR</span><strong>{money(p.soldPrice)}</strong></div></div><div className="squad-player-info"><span className="signed-label">SIGNED</span><h3>{p.name}</h3><PlayerDetails p={p} /><p>{p.role}</p></div></article>;
+}
+
+function PlayerDetails({ p }: { p: Player }) {
+  return <div className="public-player-details"><span className="public-player-number">Player {p.playerNumber || "number pending"}</span><span><MapPin size={12} />From: {p.hometown || "Location not provided"}</span>{p.availability && <span className="public-player-availability">{p.availability}</span>}</div>;
 }

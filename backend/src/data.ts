@@ -2,6 +2,7 @@ import {
   AppError,
   amount,
   normalizeAuction,
+  registrationAnswers,
   roles,
   settingsOf,
   text,
@@ -19,6 +20,7 @@ import {
 import { enqueueSync } from "./sheets.ts";
 import { assetStorage } from "./storage.ts";
 import { cricHeroesProfile } from "./cricheroes.ts";
+import { registrationFieldEnabled } from "./registration-fields.ts";
 
 export async function dataApi(req: Request, parts: string[], ctx: Context) {
   const env = ctx.env;
@@ -54,11 +56,11 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
   async function registrations(id: string) {
     const r = await db()
       .prepare(
-        "SELECT data FROM players WHERE tournament_id=? ORDER BY rowid DESC",
+        "SELECT data,player_number FROM players WHERE tournament_id=? ORDER BY rowid DESC",
       )
       .bind(id)
       .all<any>();
-    return r.results.map((r) => JSON.parse(r.data));
+    return r.results.map((r) => ({ ...JSON.parse(r.data), PlayerNumber: "P-" + String(r.player_number).padStart(3, "0") }));
   }
   async function auction(id: string) {
     const a = await db()
@@ -69,6 +71,7 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
       teams: JSON.parse(a?.teams || "[]"),
       auctState: JSON.parse(a?.state || "[]"),
       revision: a?.revision || 0,
+      activePlayerId: a?.active_until > Date.now() ? a.active_player : null,
     };
   }
   async function image(value: any, kind: string, tid: string) {
@@ -106,6 +109,16 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
         String.fromCharCode(...raw.slice(0, 4)) === "RIFF" &&
         String.fromCharCode(...raw.slice(8, 12)) === "WEBP");
     if (!valid) throw new AppError("Invalid image.");
+  }
+  async function ownedImage(path: string, tid: string, kind: string) {
+    if (!path) return;
+    if (!/^\/api\/assets\/[a-zA-Z0-9-]+$/.test(path)) throw new AppError("Upload a valid image first.");
+    const key = path.split("/").pop()!;
+    const metadata = env.BUCKET
+      ? (await storage.get(key))?.customMetadata
+      : await db().prepare("SELECT tournament_id AS tid,kind FROM assets WHERE id=?").bind(key).first<any>();
+    if (!metadata || metadata.tid !== tid || metadata.kind !== kind)
+      throw new AppError("Choose an image uploaded for this tournament and image type.");
   }
   async function signedPlayers(players: any[]) {
     return Promise.all(
@@ -181,6 +194,7 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
             date: s.date,
             venue: s.venue,
             fee: s.fee,
+            logo: s.logo ? new URL(s.logo, req.url).href : "",
           };
         }),
       });
@@ -208,6 +222,9 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
         const id = crypto.randomUUID(),
           name = text(b.name, 100, true),
           settings = settingsOf(b.settings);
+        await ownedImage(settings.logo, id, "logo");
+        await ownedImage(settings.banner, id, "banner");
+        await ownedImage(settings.registrationBackground, id, "background");
         await db().batch([
           db()
             .prepare(
@@ -226,6 +243,18 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
     const id = t.id;
     if (parts[2] && !["register", "live"].includes(parts[2]))
       await requireTournament(ctx, id);
+    if (parts[2] === "player-profile" && method === "POST") {
+      if (t.settings.archived) throw new AppError("Archived tournament is read only.", 403);
+      const b = await body();
+      const hometown = text(b.hometown, 100);
+      const result = await db().batch([
+        db().prepare("UPDATE players SET data=json_set(data,'$.From',?) WHERE id=? AND tournament_id=?")
+          .bind(hometown, text(b.regId, 80, true), id),
+        db().prepare("UPDATE tournaments SET version=version+1 WHERE id=?").bind(id),
+      ]);
+      if (!result[0].meta.changes) throw new AppError("Player not found.", 404);
+      return json({ success: true, hometown });
+    }
     if (parts[2] === "cricheroes" && method === "POST") {
       if (t.settings.archived) throw new AppError("Archived tournament is read only.", 403);
       const b = await body();
@@ -285,6 +314,8 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
               banner: t.settings.banner
                 ? new URL(t.settings.banner, req.url).href
                 : "",
+              logo: t.settings.logo ? new URL(t.settings.logo, req.url).href : "",
+              registrationBackground: t.settings.registrationBackground ? new URL(t.settings.registrationBackground, req.url).href : "",
             },
           },
         });
@@ -293,6 +324,9 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
         const b = (await req.json()) as any;
         const settings = settingsOf(b.settings),
           name = text(b.name, 100, true);
+        await ownedImage(settings.logo, id, "logo");
+        await ownedImage(settings.banner, id, "banner");
+        await ownedImage(settings.registrationBackground, id, "background");
         const r = await db()
           .prepare(
             "UPDATE tournaments SET name=?,settings=?,version=version+1 WHERE id=? AND version=?",
@@ -307,7 +341,8 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
         return json({ success: true });
       }
     }
-    if (["qr", "banner"].includes(parts[2]) && method === "POST") {
+    if (["qr", "banner", "logo", "team-logo", "background"].includes(parts[2]) && method === "POST") {
+      if (t.settings.archived) throw new AppError("Archived tournament is read only.", 403);
       const b = await body();
       return json({ url: await image(b.image, parts[2], id) });
     }
@@ -323,49 +358,73 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
         ...(await auction(id)),
       });
     }
+    if (parts[2] === "live-player" && method === "POST") {
+      if (t.settings.archived) throw new AppError("Archived tournament is read only.", 403);
+      const b = await body();
+      const regId = b.regId == null ? null : text(b.regId, 80, true);
+      if (regId) {
+        const result = await db().batch([
+          db().prepare("UPDATE auctions SET active_player=?,active_until=? WHERE tournament_id=? AND EXISTS (SELECT 1 FROM players WHERE id=? AND tournament_id=? AND json_extract(data,'$.Status')='Verified') AND NOT EXISTS (SELECT 1 FROM json_each(auctions.state) WHERE json_extract(value,'$.id')=? AND json_extract(value,'$.status')='sold')")
+            .bind(regId, Date.now() + 20 * 60 * 1000, id, regId, id, regId),
+          db().prepare("UPDATE tournaments SET version=version+1 WHERE id=?").bind(id),
+        ]);
+        if (!result[0].meta.changes) throw new AppError("Only an available verified player can be shown live.", 409);
+      } else {
+        await db().batch([
+          db().prepare("UPDATE auctions SET active_player=NULL,active_until=0 WHERE tournament_id=? AND active_player=?")
+            .bind(id, text(b.previousRegId, 80, true)),
+          db().prepare("UPDATE tournaments SET version=version+1 WHERE id=?").bind(id),
+        ]);
+      }
+      return json({ success: true });
+    }
     if (parts[2] === "live") {
       if (!t.settings.liveEnabled)
         throw new AppError(
           "Live results are not public for this tournament.",
           403,
         );
-      if (url.searchParams.get("version") === String(t.version))
-        return json({ unchanged: true, version: t.version });
       const a = await auction(id);
+      const liveVersion = t.version + ":" + (a.activePlayerId || "idle");
+      if (url.searchParams.get("version") === liveVersion)
+        return json({ unchanged: true, version: liveVersion });
       const ps = await registrations(id);
+      const publicPlayer = (p: any) => {
+        const s = a.auctState.find((s: any) => s.id === p.RegID);
+        return {
+          id: p.RegID, name: p.Name, role: p.PlayerType,
+          playerNumber: p.PlayerNumber, hometown: p.From || "", availability: p.Availability || "",
+          photo: p.PhotoThumbURL || p.PhotoURL ? new URL(p.PhotoThumbURL || p.PhotoURL, req.url).href : "",
+          originalPhoto: p.PhotoURL ? new URL(p.PhotoURL, req.url).href : "",
+          status: s?.status || "pending", soldTo: s?.soldTo || null,
+          soldPrice: s?.soldPrice || 0, basePrice: s?.basePrice ?? t.settings.basePrice,
+        };
+      };
+      const verified = ps.filter((p) => p.Status === "Verified");
+      const current = verified.find((p) => p.RegID === a.activePlayerId);
+      const currentPlayer = current ? publicPlayer(current) : null;
       return json({
-        version: t.version,
-        teams: a.teams,
-        players: ps
-          .filter((p) => p.Status === "Verified")
-          .map((p) => {
-            const s = a.auctState.find((s: any) => s.id === p.RegID);
-            return {
-              id: p.RegID,
-              name: p.Name,
-              role: p.PlayerType,
-              photo: new URL(p.PhotoThumbURL || p.PhotoURL, req.url).href,
-              originalPhoto: new URL(p.PhotoURL, req.url).href,
-              status: s?.status || "pending",
-              soldTo: s?.soldTo || null,
-              soldPrice: s?.soldPrice || 0,
-            };
-          }),
+        version: liveVersion,
+        teams: a.teams.map((team: any) => ({ ...team, logo: team.logo ? new URL(team.logo, req.url).href : "" })),
+        currentPlayer: currentPlayer?.status !== "sold" ? currentPlayer : null,
+        players: verified.map(publicPlayer).filter((p) => p.status === "sold"),
       });
     }
     if (parts[2] === "register" && method === "POST") {
       if (!t.settings.registrationOpen || t.settings.archived)
         throw new AppError("Registration is closed.");
       const b = await body();
-      const name = text(b.name, 100, true),
-        phone = text(b.phone, 10, true),
-        ch = text(b.cricHeroesNum, 80, true),
-        address = text(b.address, 1000, true),
-        availability = text(b.availability, 200, true);
-      if (!/^\d{10}$/.test(phone) || !roles.includes(b.playerType))
+      const enabled = (key: string) => registrationFieldEnabled(t.settings, key);
+      const name = enabled('name') ? text(b.name, 100, true) : '',
+        phone = enabled('phone') ? text(b.phone, 10, true) : '',
+        ch = enabled('cricHeroesNum') ? text(b.cricHeroesNum, 80, true) : '',
+        address = enabled('address') ? text(b.address, 1000, true) : '',
+        availability = enabled('availability') ? text(b.availability, 200, true) : '';
+      if ((enabled('phone') && !/^\d{10}$/.test(phone)) || (enabled('playerType') && !roles.includes(b.playerType)))
         throw new AppError("Enter a valid phone and player role.");
-      const altPhone = text(b.altPhone, 10);
-      const profile = cricHeroesProfile(b.cricHeroesProfileURL);
+      const altPhone = enabled('altPhone') ? text(b.altPhone, 10) : '';
+      const profile = enabled('cricHeroesProfileURL') ? cricHeroesProfile(b.cricHeroesProfileURL) : '';
+      const customAnswers = registrationAnswers(t.settings.registrationFields || [], b.customAnswers);
       if (altPhone && !/^\d{10}$/.test(altPhone))
         throw new AppError("Invalid alternate phone.");
       if (b.agreed !== true)
@@ -385,9 +444,9 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
         );
       const uploaded: string[] = [];
       try {
-        const photo = await image(b.photoURL, "photo", id);
-        uploaded.push(photo.split("/").pop()!);
-        const thumb = b.photoThumbURL
+        const photo = enabled('photo') ? await image(b.photoURL, "photo", id) : '';
+        if (photo) uploaded.push(photo.split("/").pop()!);
+        const thumb = enabled('photo') && b.photoThumbURL
           ? await image(b.photoThumbURL, "photo", id)
           : photo;
         if (thumb !== photo) uploaded.push(thumb.split("/").pop()!);
@@ -404,8 +463,11 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
           AltPhone: altPhone,
           CricHeroesNum: ch,
           CricHeroesProfileURL: profile,
-          PlayerType: b.playerType,
+          PlayerType: enabled('playerType') ? b.playerType : 'Not specified',
           Address: address,
+          From: enabled('hometown') ? text(b.hometown, 100) : '',
+          CustomAnswers: customAnswers,
+          CustomFields: (t.settings.registrationFields || []).filter((field: any) => field.type !== 'info').map((field: any) => ({ id: field.id, label: field.label })),
           Availability: availability,
           UTR: t.settings.fee > 0 ? utr : "",
           PhotoURL: photo,
@@ -416,16 +478,18 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
           RejectionReason: "",
         };
         await db().batch([
+          db().prepare("INSERT INTO player_sequences(tournament_id,last_number) VALUES(?,1) ON CONFLICT(tournament_id) DO UPDATE SET last_number=last_number+1").bind(id),
           db()
             .prepare(
-              "INSERT INTO players(id,tournament_id,phone,utr,data) VALUES(?,?,?,?,?)",
+              "INSERT INTO players(id,tournament_id,phone,utr,data,player_number) SELECT ?,?,?,?,json_set(?,'$.Name',CASE WHEN ?='' THEN 'Player P-'||printf('%03d',last_number) ELSE ? END),last_number FROM player_sequences WHERE tournament_id=?",
             )
-            .bind(regId, id, phone, utr, JSON.stringify(p)),
+            .bind(regId, id, phone || regId, utr, JSON.stringify(p), name, name, id),
           db()
             .prepare("UPDATE tournaments SET version=version+1 WHERE id=?")
             .bind(id),
         ]);
-        return json({ success: true, regId }, 201);
+        const saved = await db().prepare("SELECT player_number FROM players WHERE id=? AND tournament_id=?").bind(regId, id).first<any>();
+        return json({ success: true, regId, playerNumber: "P-" + String(saved.player_number).padStart(3, "0") }, 201);
       } catch (e) {
         await Promise.all(uploaded.map((k) => storage.delete(k)));
         if (String(e).includes("UNIQUE"))
@@ -466,6 +530,7 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
         if (action === "saveAuction") {
           const regs = await registrations(id);
           const a = normalizeAuction(b.teams, b.auctState, regs);
+          await Promise.all(a.teams.map(team => ownedImage(team.logo, id, "team-logo")));
           const result = await db().batch([
             db()
               .prepare(
@@ -479,6 +544,7 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
                 JSON.stringify(a.state),
                 id,
               ),
+            db().prepare("UPDATE auctions SET active_player=NULL,active_until=0 WHERE tournament_id=? AND EXISTS (SELECT 1 FROM json_each(auctions.state) WHERE json_extract(value,'$.id')=auctions.active_player AND json_extract(value,'$.status')='sold')").bind(id),
             db()
               .prepare("UPDATE tournaments SET version=version+1 WHERE id=?")
               .bind(id),

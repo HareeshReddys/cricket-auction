@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>Cricket Auction Dashboard</title>
+<title>Auction Dashboard</title>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet"/>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -169,7 +169,7 @@ textarea.rinp{width:100%;padding:9px;background:#0d1220;border:1px solid #7f1d1d
 .del-box{background:#1a0505;border:1px solid #7f1d1d;border-radius:9px;padding:13px;margin-bottom:13px}
 </style>
 <link rel="stylesheet" href="auction-theme.css"/></head>
-<body><div class="workspace-bar"><a href="./#/" target="_top">← boundary / Tournaments</a><strong id="tournamentName">Loading tournament…</strong><span id="saveIndicator" role="status">Connecting…</span><a id="registrationLink" target="_blank">Registration ↗</a></div><div id="saveBlocker" hidden><div>Saving changes…</div></div><div id="persistentError" hidden role="alert"></div>
+<body><div class="workspace-bar"><a href="./#/" target="_top">← Tournaments</a><img id="tournamentWorkspaceLogo" class="workspace-tournament-logo" alt="Tournament logo" hidden/><strong id="tournamentName">Loading tournament…</strong><span id="saveIndicator" role="status">Connecting…</span><a id="liveAudienceLink" target="_blank" rel="noopener" hidden>Live audience ↗</a><a id="registrationLink" target="_blank" rel="noopener">Registration ↗</a><a class="auction-follow" href="https://www.instagram.com/vlogs_by_hareesh/" target="_blank" rel="noopener noreferrer" aria-label="Follow @vlogs_by_hareesh on Instagram">Follow @vlogs_by_hareesh ↗</a></div><div id="saveBlocker" hidden><div>Saving changes…</div></div><div id="persistentError" hidden role="alert"></div>
 
 <!-- APP -->
 <div id="app" style="display:none">
@@ -177,16 +177,16 @@ textarea.rinp{width:100%;padding:9px;background:#0d1220;border:1px solid #7f1d1d
 
   <div class="hdr">
     <div style="display:flex;align-items:center;gap:8px;padding-right:14px;border-right:1px solid var(--border)">
-      <span style="font-size:22px">🏏</span>
-      <div class="brand">CRICKET <span>AUCTION</span></div>
+
+      <div class="brand auction-brand" data-brand="Auction Dashboard"><span class="auction-monogram" aria-hidden="true">a.</span><div>Auction Dashboard<small>AUCTIONEER WORKSPACE</small></div></div>
     </div>
     <nav class="nav">
-      <button class="nav-btn on" onclick="goPage('overview',this)">📊 Overview</button>
-      <button class="nav-btn" onclick="goPage('registrations',this)">📋 Registrations <span class="nbadge" id="nb-reg" style="background:#422006;color:#fbbf24">0</span></button>
-      <button class="nav-btn" onclick="goPage('setup',this)">⚙️ Auction Setup</button>
-      <button class="nav-btn" onclick="goPage('auction',this)">🔨 Live Auction <span class="nbadge" id="nb-pend" style="background:#1e3a5f;color:#60a5fa">0</span></button>
-      <button class="nav-btn" onclick="goPage('teams',this)">🏆 Teams</button>
-      <button class="nav-btn" onclick="goPage('unsold',this)">❌ Unsold <span class="nbadge" id="nb-uns" style="background:#450a0a;color:#f87171">0</span></button>
+      <button class="nav-btn on" onclick="goPage('overview',this)">Overview</button>
+      <button class="nav-btn" onclick="goPage('registrations',this)">Registrations <span class="nbadge" id="nb-reg" style="background:#422006;color:#fbbf24">0</span></button>
+      <button class="nav-btn" onclick="goPage('setup',this)">Auction setup</button>
+      <button class="nav-btn" onclick="goPage('auction',this)">Live auction <span class="nbadge" id="nb-pend" style="background:#1e3a5f;color:#60a5fa">0</span></button>
+      <button class="nav-btn" onclick="goPage('teams',this)">Teams</button>
+      <button class="nav-btn" onclick="goPage('unsold',this)">Unsold <span class="nbadge" id="nb-uns" style="background:#450a0a;color:#f87171">0</span></button>
     </nav>
     <div class="hdr-stats">
       <div class="sp"><div class="sp-n" id="stV" style="color:var(--green)">0</div><div class="sp-l">Verified</div></div>
@@ -198,7 +198,7 @@ textarea.rinp{width:100%;padding:9px;background:#0d1220;border:1px solid #7f1d1d
 
   <!-- OVERVIEW -->
   <div id="page-overview" class="page on">
-    <div class="container">
+    <div class="container"><header class="auction-page-heading"><span>THE TOURNAMENT WORKSPACE</span><h1>Your auction, at a glance.</h1><p>Review registrations, monitor the auction and keep the next move in focus.</p></header>
       <div class="ov-grid">
         <div class="ov-box" style="border-color:#1e3a5f66"><div class="ov-icon">📋</div><div class="ov-n" id="ov-total" style="color:#60a5fa">0</div><div class="ov-l">Total</div><div class="ov-bar" style="background:#3b82f6"></div></div>
         <div class="ov-box" style="border-color:#92400e66"><div class="ov-icon">⏳</div><div class="ov-n" id="ov-pend" style="color:#fbbf24">0</div><div class="ov-l">Pending</div><div class="ov-bar" style="background:#f59e0b"></div></div>
@@ -224,14 +224,14 @@ textarea.rinp{width:100%;padding:9px;background:#0d1220;border:1px solid #7f1d1d
 
   <!-- REGISTRATIONS -->
   <div id="page-registrations" class="page">
-    <div class="container">
+    <div class="container"><header class="auction-page-heading"><span>THE TOURNAMENT WORKSPACE</span><h1>Player registrations</h1><p>Review player details, verify entries and manage tournament registrations.</p></header>
       <div class="toolbar">
         <button class="fbtn on" onclick="setFilter('All',this)">All</button>
         <button class="fbtn" style="border-color:#92400e;color:#fbbf24" onclick="setFilter('Pending',this)">⏳ Pending</button>
         <button class="fbtn fV" onclick="setFilter('Verified',this)">✅ Verified</button>
         <button class="fbtn fR" onclick="setFilter('Rejected',this)">❌ Rejected</button>
         <button class="fbtn fC" onclick="setFilter('Cancelled',this)">🚫 Cancelled</button>
-        <input class="search-inp" id="searchInp" placeholder="Search name, phone, CH #..." oninput="renderTable()"/>
+        <input class="search-inp" id="searchInp" placeholder="Search name, player number or town…" oninput="renderTable()"/>
         <button class="dl-btn" onclick="downloadCSV()">📥 CSV</button>
       </div>
       <div id="tableArea"><div class="empty"><div style="font-size:36px">⏳</div><p>Loading...</p></div></div>
@@ -240,7 +240,7 @@ textarea.rinp{width:100%;padding:9px;background:#0d1220;border:1px solid #7f1d1d
 
   <!-- SETUP -->
   <div id="page-setup" class="page">
-    <div class="container">
+    <div class="container"><header class="auction-page-heading"><span>THE TOURNAMENT WORKSPACE</span><h1>Set the stage</h1><p>Prepare your teams, budgets and player base prices before the first bid.</p></header>
       <div class="setup-grid">
         <div>
           <div class="card">
@@ -286,7 +286,7 @@ textarea.rinp{width:100%;padding:9px;background:#0d1220;border:1px solid #7f1d1d
 
   <!-- AUCTION -->
   <div id="page-auction" class="page">
-    <div class="container">
+    <div class="container"><header class="auction-page-heading"><span>THE TOURNAMENT WORKSPACE</span><h1>Auctioneer’s desk</h1><p>Choose a player, run the bidding and confirm their team assignment.</p></header>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:13px;">
         <div style="display:flex;gap:6px;flex-wrap:wrap;flex:1;">
           <button class="rf-btn on" onclick="setRole('All',this)">All</button>
@@ -295,21 +295,21 @@ textarea.rinp{width:100%;padding:9px;background:#0d1220;border:1px solid #7f1d1d
           <button class="rf-btn" onclick="setRole('All-Rounder',this)">⚡ All-Rounder</button>
           <button class="rf-btn" onclick="setRole('Wicket Keeper',this)">🧤 WK</button>
         </div>
-        <input id="auctionSearch" class="search-inp" style="max-width:260px;" placeholder="🔍 Search name, phone, CH #..." oninput="renderAuction()"/>
+        <input id="auctionSearch" class="search-inp" style="max-width:260px;" placeholder="🔍 Search name, player number or town…" oninput="renderAuction()"/>
         <button onclick="document.getElementById('auctionSearch').value='';renderAuction();" style="padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer;font-size:13px;">✕</button>
       </div>
       <div id="auctionWarn"></div>
       <div id="soldSection"></div>
-      <div class="sec"><span>🟡</span><span class="sec-t">Pending Players</span><div class="sec-l"></div><span id="pendCount" style="font-size:12px;color:var(--muted)"></span></div>
+      <div class="sec"><span>🟡</span><span class="sec-t">Ready for auction</span><div class="sec-l"></div><span id="pendCount" style="font-size:12px;color:var(--muted)"></span></div>
       <div id="pendingGrid" class="pgrid"></div>
     </div>
   </div>
 
   <!-- TEAMS -->
   <div id="page-teams" class="page">
-    <div class="container">
+    <div class="container"><header class="auction-page-heading"><span>THE TOURNAMENT WORKSPACE</span><h1>Teams & squads</h1><p>Track every signing, squad and remaining team budget in one place.</p></header>
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
-        <input id="teamSearch" class="search-inp" style="max-width:260px;" placeholder="🔍 Search player in teams..." oninput="renderTeams()"/>
+        <input id="teamSearch" class="search-inp" style="max-width:260px;" placeholder="Search teams or players…" oninput="renderTeams()"/>
         <button onclick="document.getElementById('teamSearch').value='';renderTeams();" style="padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer;font-size:13px;">✕</button>
         <button class="dl-btn" onclick="downloadAllTeams()" style="margin-left:auto;">📥 Download All Teams</button>
       </div>
@@ -319,7 +319,7 @@ textarea.rinp{width:100%;padding:9px;background:#0d1220;border:1px solid #7f1d1d
 
   <!-- UNSOLD -->
   <div id="page-unsold" class="page">
-    <div class="container">
+    <div class="container"><header class="auction-page-heading"><span>THE TOURNAMENT WORKSPACE</span><h1>Another chance to play</h1><p>Review unsold players and bring them back into the auction when ready.</p></header>
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
         <input id="unsoldSearch" class="search-inp" style="max-width:280px;" placeholder="🔍 Search unsold players..." oninput="renderUnsold()"/>
         <button onclick="document.getElementById('unsoldSearch').value='';renderUnsold();" style="padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer;font-size:13px;">✕</button>
@@ -328,7 +328,7 @@ textarea.rinp{width:100%;padding:9px;background:#0d1220;border:1px solid #7f1d1d
     </div>
   </div>
 
-</div><!-- /app -->
+<footer class="auction-creator-footer"><div><small>CRICKET. COMMUNITY. UPDATES.</small><strong>Vlogs by Hareesh</strong><span>@vlogsbyhareesh · Every player. Every team. Every moment.</span></div><nav aria-label="Follow Vlogs by Hareesh"><a href="https://www.instagram.com/vlogs_by_hareesh/" target="_blank" rel="noopener noreferrer">Follow on Instagram ↗</a><a href="https://www.youtube.com/@vlogsbyhareesh" target="_blank" rel="noopener noreferrer">Subscribe on YouTube ↗</a><a href="https://www.facebook.com/vlogsbyhareesh/" target="_blank" rel="noopener noreferrer">Follow on Facebook ↗</a></nav></footer></div><!-- /app -->
 
 <!-- MODALS -->
 <div class="overlay" id="detailModal"><div class="modal"><div class="mhdr"><h3 id="dmTitle">Player</h3><button class="xbtn" onclick="closeM('detailModal')">✕</button></div><div id="dmBody"></div></div></div>
@@ -748,12 +748,12 @@ function renderTable(){
   var q=(document.getElementById("searchInp")?document.getElementById("searchInp").value||"":"").toLowerCase();
   var rows=allPlayers.filter(function(p){
     var mf=curFilter==="All"||p.Status===curFilter;
-    var ms=!q||[p.Name,p.CricHeroesNum,p.Phone,p.PlayerType,p.RegID].some(function(v){return v&&String(v).toLowerCase().includes(q);});
+    var ms=!q||[p.Name,p.PlayerNumber,p.From,p.CricHeroesNum,p.Phone,p.PlayerType,p.RegID].some(function(v){return v&&String(v).toLowerCase().includes(q);});
     return mf&&ms;
   });
   var el=document.getElementById("tableArea");
   if(!rows.length){el.innerHTML='<div class="empty"><div style="font-size:36px">🏏</div><p>No players found</p></div>';return;}
-  var html='<div class="tw"><table><thead><tr><th>#</th><th>Photo</th><th>Player</th><th>CH No</th><th>Phone</th><th>Type</th><th>UTR</th><th>Pay</th><th>Date</th><th>Status</th><th>Actions</th></tr></thead><tbody>';
+  var html='<div class="tw"><table><thead><tr><th>#</th><th>Photo</th><th>Player</th><th>Player details</th><th>Phone</th><th>Type</th><th>UTR</th><th>Pay</th><th>Date</th><th>Status</th><th>Actions</th></tr></thead><tbody>';
   rows.forEach(function(p,i){
     var hasPhoto=p.PhotoURL&&isPhotoURL(p.PhotoURL);
     html+='<tr>'
@@ -770,16 +770,16 @@ function renderTable(){
       +'<td><div>'+esc(p.Phone||"—")+'</div>'+(p.AltPhone?'<div style="font-size:11px;color:var(--muted)">'+esc(p.AltPhone)+'</div>':"")+'</td>'
       +'<td><span class="rb '+rbc(p.PlayerType)+'">'+esc(p.PlayerType||"—")+'</span></td>'
       +'<td style="font-family:monospace;font-size:12px;color:var(--gold)">'+esc(p.UTR||"—")+'</td>'
-      +'<td>'+(p.PayScreenshotURL&&isPhotoURL(p.PayScreenshotURL)?'<button class="ab aVw" onclick="viewPay(\''+p.RegID+'\')">🧾</button>':'<span style="color:var(--muted);font-size:11px">—</span>')+'</td>'
+      +'<td>'+(p.PayScreenshotURL&&isPhotoURL(p.PayScreenshotURL)?'<button class="ab aVw" title="View details" aria-label="View details" onclick="viewPay(\''+p.RegID+'\')">🧾</button>':'<span style="color:var(--muted);font-size:11px">—</span>')+'</td>'
       +'<td style="font-size:11px;color:var(--muted);white-space:nowrap">'+esc((p.Timestamp||"").substring(0,16))+'</td>'
       +'<td><span class="sb '+sclass(p.Status)+'">'+sicon(p.Status)+' '+(p.Status||"Pending")+'</span>'+(p.RejectionReason?'<div style="font-size:10px;color:#f87171">'+esc(p.RejectionReason)+'</div>':"")+'</td>'
       +'<td><div style="display:flex;gap:3px;flex-wrap:wrap">'
-        +(p.Status!=="Verified"?'<button class="ab aV" onclick="doStatus(\''+p.RegID+'\',\'Verified\')">✅</button>':"")
-        +(p.Status!=="Rejected"?'<button class="ab aR" onclick="openReject(\''+p.RegID+'\')">❌</button>':"")
-        +(p.Status!=="Cancelled"?'<button class="ab aC" onclick="doStatus(\''+p.RegID+'\',\'Cancelled\')">🚫</button>':"")
-        +(p.Status!=="Pending"?'<button class="ab aRe" onclick="doStatus(\''+p.RegID+'\',\'Pending\')">🔄</button>':"")
-        +'<button class="ab aVw" onclick="viewPlayer(\''+p.RegID+'\')">👁</button>'
-        +'<button class="ab aDel" onclick="openDelete(\''+p.RegID+'\')">🗑️</button>'
+        +(p.Status!=="Verified"?'<button class="ab aV" title="Verify player" aria-label="Verify player" onclick="doStatus(\''+p.RegID+'\',\'Verified\')">✅</button>':"")
+        +(p.Status!=="Rejected"?'<button class="ab aR" title="Reject player" aria-label="Reject player" onclick="openReject(\''+p.RegID+'\')">❌</button>':"")
+        +(p.Status!=="Cancelled"?'<button class="ab aC" title="Cancel registration" aria-label="Cancel registration" onclick="doStatus(\''+p.RegID+'\',\'Cancelled\')">🚫</button>':"")
+        +(p.Status!=="Pending"?'<button class="ab aRe" title="Reset verification" aria-label="Reset verification" onclick="doStatus(\''+p.RegID+'\',\'Pending\')">🔄</button>':"")
+        +'<button class="ab aVw" title="View details" aria-label="View details" onclick="viewPlayer(\''+p.RegID+'\')">👁</button>'
+        +'<button class="ab aDel" title="Delete player" aria-label="Delete player" onclick="openDelete(\''+p.RegID+'\')">🗑️</button>'
       +'</div></td>'
     +'</tr>';
   });
@@ -854,10 +854,10 @@ function viewPlayer(id){
   if(p.PayScreenshotURL&&isPhotoURL(p.PayScreenshotURL))
     html+='<div style="margin-top:12px"><div style="font-size:10px;color:var(--muted);margin-bottom:5px">PAYMENT</div><img loading="lazy" src="'+p.PayScreenshotURL+'" style="max-width:100%;border-radius:8px;border:2px solid var(--gold)"/></div>';
   html+='<div style="display:flex;gap:6px;margin-top:14px;flex-wrap:wrap">'
-    +(p.Status!=="Verified"?'<button class="ab aV" onclick="doStatus(\''+p.RegID+'\',\'Verified\');closeM(\'detailModal\')">✅ Verify</button>':"")
-    +(p.Status!=="Rejected"?'<button class="ab aR" onclick="closeM(\'detailModal\');openReject(\''+p.RegID+'\')">❌ Reject</button>':"")
-    +(p.Status!=="Cancelled"?'<button class="ab aC" onclick="doStatus(\''+p.RegID+'\',\'Cancelled\');closeM(\'detailModal\')">🚫 Cancel</button>':"")
-    +'<button class="ab aDel" onclick="closeM(\'detailModal\');openDelete(\''+p.RegID+'\')">🗑️ Delete</button></div>';
+    +(p.Status!=="Verified"?'<button class="ab aV" title="Verify player" aria-label="Verify player" onclick="doStatus(\''+p.RegID+'\',\'Verified\');closeM(\'detailModal\')">✅ Verify</button>':"")
+    +(p.Status!=="Rejected"?'<button class="ab aR" title="Reject player" aria-label="Reject player" onclick="closeM(\'detailModal\');openReject(\''+p.RegID+'\')">❌ Reject</button>':"")
+    +(p.Status!=="Cancelled"?'<button class="ab aC" title="Cancel registration" aria-label="Cancel registration" onclick="doStatus(\''+p.RegID+'\',\'Cancelled\');closeM(\'detailModal\')">🚫 Cancel</button>':"")
+    +'<button class="ab aDel" title="Delete player" aria-label="Delete player" onclick="closeM(\'detailModal\');openDelete(\''+p.RegID+'\')">🗑️ Delete</button></div>';
   document.getElementById("dmBody").innerHTML=html;
   document.getElementById("detailModal").classList.add("open");
 }
@@ -924,7 +924,7 @@ function renderPlayerSetup(){
       +(hasPhoto
         ?'<img loading="lazy" src="'+previewURL(p.photo)+'" style="width:34px;height:44px;border-radius:5px;object-fit:cover;border:2px solid var(--green);flex-shrink:0" onclick="openPhoto(\''+p.photo+'\',\''+escJs(p.name)+'\',false)"/>'
         :'<div style="width:34px;height:44px;border-radius:5px;background:#1a2535;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0">🧑</div>')
-      +'<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:13px;color:#f1f5f9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(p.name)+'</div>'
+      +'<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:13px;color:#f1f5f9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(p.name)+'</div>'+playerIdentityMarkup(p.id,false)
       +'<span class="rb '+rbc(p.role)+'" style="font-size:10px">'+esc(p.role)+'</span></div>'
       +'<div style="display:flex;align-items:center;gap:4px"><span style="color:var(--gold);font-size:12px">₹</span>'
       +'<input class="pinp" type="number" value="'+p.basePrice+'" onchange="setBase(\''+p.id+'\',this.value)"/></div>'
@@ -1002,7 +1002,7 @@ function setRole(r,btn){
 // AUCTION
 function renderAuction(){
   var sq=(document.getElementById("auctionSearch")?document.getElementById("auctionSearch").value||"":"").toLowerCase().trim();
-  function ms(p){if(!sq)return true;return [p.name,p.phone,p.cricNum,p.role].some(function(v){return v&&String(v).toLowerCase().includes(sq);});}
+  function ms(p){if(!sq)return true;return [p.name,p.playerNumber,p.hometown,p.phone,p.cricNum,p.role].some(function(v){return v&&String(v).toLowerCase().includes(sq);});}
   var pending=auctPlayers.filter(function(p){return p.status==="pending"&&(roleFilter==="All"||p.role===roleFilter)&&ms(p);});
   var sold=auctPlayers.filter(function(p){return p.status==="sold"&&ms(p);});
   var allPending=auctPlayers.filter(function(p){return p.status==="pending";});
@@ -1024,7 +1024,7 @@ function renderAuction(){
       sh+='<div class="sold-card">'
         +(hasPhoto?'<img loading="lazy" src="'+previewURL(p.photo)+'" style="width:30px;height:38px;border-radius:4px;object-fit:cover;cursor:pointer" onclick="openPhoto(\''+p.photo+'\',\''+escJs(p.name)+'\',false)"/>'
           :'<div style="width:30px;height:38px;border-radius:4px;background:#1a2535;display:flex;align-items:center;justify-content:center;font-size:13px">🧑</div>')
-        +'<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:13px;color:#e2e8f0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(p.name)+'</div>'
+        +'<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:13px;color:#e2e8f0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(p.name)+'</div>'+playerIdentityMarkup(p.id,false)
         +'<div style="font-size:11px"><span style="color:#34d399;font-weight:800">'+fmt(p.soldPrice)+'</span> → <span style="color:'+(team?team.color:"#94a3b8")+';font-weight:700">'+esc(team?team.name:"?")+'</span></div></div>'
         +'<button onclick="resetAP(\''+p.id+'\')" style="background:none;border:1px solid #374151;color:#6b7280;border-radius:5px;padding:2px 6px;cursor:pointer;font-size:11px">↩</button></div>';
     });
@@ -1114,7 +1114,7 @@ function renderTeams(){
   var el=document.getElementById("teamsGrid");
   if(!teams.length){el.innerHTML='<div class="empty" style="grid-column:1/-1"><div style="font-size:36px">🏆</div><p>No teams. Add in Setup.</p></div>';return;}
   var sq=(document.getElementById("teamSearch")?document.getElementById("teamSearch").value||"":"").toLowerCase().trim();
-  function matchT(p){if(!sq)return true;return [p.name,p.phone,p.cricNum,p.role].some(function(v){return v&&String(v).toLowerCase().includes(sq);});}
+  function matchT(p){if(!sq)return true;return [p.name,p.playerNumber,p.hometown,p.phone,p.cricNum,p.role].some(function(v){return v&&String(v).toLowerCase().includes(sq);});}
   el.innerHTML="";
   teams.forEach(function(t){
     var allTP=auctPlayers.filter(function(p){return p.soldTo===t.id;});
@@ -1135,7 +1135,7 @@ function renderTeams(){
         rows+='<div style="display:flex;align-items:center;gap:7px;padding:7px 0;border-bottom:1px solid var(--border)">'
           +(hasPhoto?'<img loading="lazy" src="'+previewURL(p.photo)+'" style="width:28px;height:36px;border-radius:4px;object-fit:cover;flex-shrink:0;cursor:pointer" onclick="openPhoto(\''+p.photo+'\',\''+escJs(p.name)+'\',false)" title="View photo"/>'
             :'<div style="width:28px;height:36px;border-radius:4px;background:#1a2535;display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0">🧑</div>')
-          +'<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:700;color:#e2e8f0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(p.name)+'</div>'
+          +'<div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:700;color:#e2e8f0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(p.name)+'</div>'+playerIdentityMarkup(p.id,false)
           +'<span class="rb '+rbc(p.role)+'" style="font-size:10px">'+esc(p.role)+'</span>'+(isFree?' <span style="font-size:10px;background:#1e2a4a;color:#60a5fa;padding:1px 6px;border-radius:8px">FREE</span>':"")
           +'</div>'
           +'<div style="font-weight:800;color:'+(isFree?"#60a5fa":"#34d399")+';font-size:13px;white-space:nowrap">'+(isFree?"FREE":fmt(p.soldPrice))+'</div>'
@@ -1147,7 +1147,7 @@ function renderTeams(){
     var canBuy=Math.min(maxAfford,slotsLeft);
     var slotsHtml=slotsLeft===0?'<div style="font-size:11px;color:var(--green);font-weight:700;margin-top:2px">✅ Squad full</div>'
       :'<div style="font-size:11px;color:#60a5fa;font-weight:700;margin-top:2px">Can buy '+canBuy+' more @ ₹3000 (slots: '+slotsLeft+')</div>';
-    div.innerHTML='<div class="tcard-head" style="background:'+t.color+'18;border-bottom:2px solid '+t.color+'55">'
+    div.innerHTML=teamLogoMarkup(t)+'<div class="tcard-head" style="background:'+t.color+'18;border-bottom:2px solid '+t.color+'55">'
       +'<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">'
         +'<div><div style="font-weight:800;font-size:15px;color:'+t.color+'">'+esc(t.name)+'</div>'
         +'<div style="display:flex;align-items:center;gap:6px;margin-top:4px"><span style="font-size:13px;color:'+countColor+';font-weight:800">'+totalCount+' players</span>'
@@ -1177,7 +1177,7 @@ function renderTeams(){
 // UNSOLD
 function renderUnsold(){
   var sq=(document.getElementById("unsoldSearch")?document.getElementById("unsoldSearch").value||"":"").toLowerCase().trim();
-  function matchU(p){if(!sq)return true;return [p.name,p.phone,p.cricNum,p.role].some(function(v){return v&&String(v).toLowerCase().includes(sq);});}
+  function matchU(p){if(!sq)return true;return [p.name,p.playerNumber,p.hometown,p.phone,p.cricNum,p.role].some(function(v){return v&&String(v).toLowerCase().includes(sq);});}
   var unsold=auctPlayers.filter(function(p){return p.status==="unsold"&&matchU(p);});
   var el=document.getElementById("unsoldGrid");
   if(!unsold.length){el.innerHTML='<div class="empty" style="grid-column:1/-1"><div style="font-size:36px">'+(sq?"🔍":"🏏")+'</div><p>'+(sq?"No match":"No unsold players")+'</p></div>';return;}
@@ -1187,9 +1187,9 @@ function renderUnsold(){
       +'<div style="display:flex;align-items:center;gap:9px;margin-bottom:9px">'
       +(hasPhoto?'<img loading="lazy" src="'+previewURL(p.photo)+'" style="width:42px;height:54px;border-radius:6px;object-fit:cover;border:2px solid #7f1d1d;flex-shrink:0;cursor:pointer" onclick="openPhoto(\''+p.photo+'\',\''+escJs(p.name)+'\',false)"/>'
         :'<div style="width:42px;height:54px;border-radius:6px;background:#1a2535;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0">🧑</div>')
-      +'<div style="flex:1;min-width:0"><div style="font-weight:700;color:#e2e8f0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(p.name)+'</div>'
+      +'<div style="flex:1;min-width:0"><div style="font-weight:700;color:#e2e8f0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(p.name)+'</div>'+playerIdentityMarkup(p.id,false)
       +'<span class="rb '+rbc(p.role)+'">'+esc(p.role)+'</span>'
-      +(p.phone?'<div style="font-size:11px;color:var(--muted);margin-top:2px">'+esc(p.phone)+'</div>':"")
+
       +'<div style="font-size:12px;color:var(--muted);margin-top:2px">Base: '+fmt(p.basePrice)+'</div></div>'
       +'<span style="background:#7f1d1d;color:#fca5a5;padding:3px 9px;border-radius:20px;font-size:11px;font-weight:700;flex-shrink:0">UNSOLD</span></div>'
       +'<button onclick="resetAP(\''+p.id+'\')" style="width:100%;padding:7px;background:#1e2a4a;border:1px solid #2d3f6e;color:#94a3b8;border-radius:7px;cursor:pointer;font-size:12px;font-weight:700">🔄 Re-enter Auction</button>'
@@ -1352,5 +1352,5 @@ document.addEventListener("click",function(e){
 },{passive:true});
 
 </script>
-<script src="auction-runtime.js"></script></body>
+<script src="auction-runtime.js"></script><script src="auction-draw.js"></script></body>
 </html>

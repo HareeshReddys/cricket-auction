@@ -10,11 +10,19 @@ import {
 import { Field, money, request, resizeImage } from "./studio";
 import { route, originalImage } from "./client";
 import { roles } from "../../backend/src/domain";
+import { BrandLogo, FollowButton } from "./brand";
+import SocialFooter from "./social-footer";
+import EntityLogo from "./entity-logo";
+import { registrationStyle } from "./registration-style";
+import { registrationTheme } from "../../backend/src/registration-themes";
+import { defaultRegistrationDisplay, registrationFieldEnabled } from "../../backend/src/registration-fields";
+import RegistrationCustomFields from "./registration-custom-fields";
 export default function Registration({ id }: { id: string }) {
   const [t, setT] = useState<any>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [regId, setRegId] = useState(""),
+    [playerNumber, setPlayerNumber] = useState(""),
     [photo, setPhoto] = useState(""),
     [pay, setPay] = useState("");
   const [photoFile, setPhotoFile] = useState<File | null>(null),
@@ -67,10 +75,11 @@ export default function Registration({ id }: { id: string }) {
       setError(e.message);
     }
   }
+  const enabled = (key: string) => registrationFieldEnabled(t?.settings, key);
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError("");
-    if (!photo) {
+    if (enabled('photo') && !photo) {
       setError("Upload your player photo.");
       return;
     }
@@ -81,9 +90,12 @@ export default function Registration({ id }: { id: string }) {
     setBusy(true);
     const f = new FormData(e.currentTarget);
     f.set("agreed", String(f.get("agreed") === "on"));
-    f.set("photoURL", photoFile!);
-    const thumb = await (await fetch(photo)).blob();
-    f.set("photoThumbURL", thumb, "preview.jpg");
+    if (enabled('photo') && photoFile) {
+      f.set("photoURL", photoFile);
+      const thumb = await (await fetch(photo)).blob();
+      f.set("photoThumbURL", thumb, "preview.jpg");
+    }
+    f.set('customAnswers', JSON.stringify(Object.fromEntries((t.settings.registrationFields || []).filter((field: any) => field.type !== 'info').map((field: any) => [field.id, field.type === 'checkbox' ? f.get('custom_' + field.id) === 'on' : f.get('custom_' + field.id) || '']))));
     if (payFile) f.set("payScreenshotURL", payFile);
     try {
       const d = await request("/api/tournaments/" + id + "/register", {
@@ -91,6 +103,7 @@ export default function Registration({ id }: { id: string }) {
         body: f,
       });
       setRegId(d.regId);
+      setPlayerNumber(d.playerNumber || "");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e: any) {
       setError(e.message);
@@ -99,12 +112,14 @@ export default function Registration({ id }: { id: string }) {
     }
   }
   const s = t?.settings;
+  const display = { ...defaultRegistrationDisplay, ...s?.registrationDisplay };
+  const selectedTheme = registrationTheme(s?.registrationTheme);
   return (
-    <div className="public-shell">
+    <div className={'registration-page' + (s?.registrationBackground ? ' has-registration-background' : '')} style={{ ...registrationStyle(s?.registrationTheme), ...(s?.registrationBackground ? { backgroundImage: `linear-gradient(${selectedTheme.bg}c9,${selectedTheme.bg}e6),url("${s.registrationBackground}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : {}) }} data-layout={selectedTheme.layout} data-registration-theme={selectedTheme.id}>
+    <div className="public-shell player-registration">
       <header className="public-top">
-        <a className="logo" href="#/">
-          <span className="logo-mark">b.</span>boundary
-        </a>
+        <BrandLogo edition="PLAYER REGISTRATION" />
+        <FollowButton />
         {s?.liveEnabled && (
           <a href={route("/live/" + id)}>
             Follow the auction <ArrowUpRight size={13} />
@@ -122,18 +137,19 @@ export default function Registration({ id }: { id: string }) {
             style={
               s.banner
                 ? {
-                    backgroundImage: `linear-gradient(90deg,rgba(13,40,29,.88),rgba(13,40,29,.25)),url("${s.banner}")`,
+                    backgroundImage: `linear-gradient(90deg,${selectedTheme.bg}e8,${selectedTheme.bg}66),url("${s.banner}")`,
                   }
                 : undefined
             }
           >
+            {s.logo && <EntityLogo src={s.logo} name={t.name} className="registration-tournament-logo" />}
             <div className="eyebrow">YOUR NEXT INNINGS STARTS HERE</div>
-            <h1>{t.name}</h1>
+            {display.tournamentName && <h1>{t.name}</h1>}
             <p>
-              {s.date || "Date to be announced"}
-              {s.venue ? " · " + s.venue : ""}
+              {display.date && (s.date || "Date to be announced")}
+              {display.venue && s.venue ? (display.date ? " · " : "") + s.venue : ""}
             </p>
-            <p>Player registration · {money(s.fee)} entry fee</p>
+            <p>Player registration{display.fee && <> · {money(s.fee)} entry fee</>}</p>{display.basePrice && <p className="registration-base-price">Player base price: {money(s.basePrice)}</p>}
           </section>
           {regId ? (
             <section className="success panel" role="status">
@@ -144,7 +160,8 @@ export default function Registration({ id }: { id: string }) {
                 <br />
                 Your payment and details will be reviewed by the organizer.
               </p>
-              <strong>{regId}</strong>
+              {playerNumber && <strong>Player {playerNumber}</strong>}
+              <p>Registration ID: {regId}</p>
               <p>Registration status: Pending verification</p>
             </section>
           ) : !s.registrationOpen ? (
@@ -155,9 +172,9 @@ export default function Registration({ id }: { id: string }) {
             </section>
           ) : (
             <>
-              <div className="payment-panel">
+              {(s.fee > 0 || display.fee) && <div className="payment-panel">
                 <div>
-                  <p>REGISTRATION FEE · NON-REFUNDABLE</p>
+                  <p>{s.fee > 0 ? "REGISTRATION FEE · NON-REFUNDABLE" : "FREE TOURNAMENT ENTRY"}</p>
                   <h2>{money(s.fee)}</h2>
                   <p>
                     {s.fee > 0 ? (
@@ -192,35 +209,35 @@ export default function Registration({ id }: { id: string }) {
                     <img src={s.qr} alt="Scan to pay tournament fee" />
                   </a>
                 )}
-              </div>
+              </div>}
               <form className="registration-form panel" onSubmit={submit}>
                 <h2 className="form-section">
                   <span className="section-number">01</span> The player behind
                   the game
                 </h2>
                 <div className="form-grid">
-                  <Field
+                  {enabled('name') && <Field
                     label="Full name *"
                     name="name"
                     required
                     maxLength={100}
                     autoComplete="name"
-                  />
-                  <Field
+                  />}
+                  {enabled('cricHeroesNum') && <Field
                     label="CricHeroes registered number *"
                     name="cricHeroesNum"
                     required
                     maxLength={80}
-                  />
-                  <Field
+                  />}
+                  {enabled('cricHeroesProfileURL') && <Field
                     label="CricHeroes profile link"
                     name="cricHeroesProfileURL"
                     type="url"
                     maxLength={500}
                     placeholder="https://cricheroes.com/player-profile/…"
-                  />
-                  <p className="field-hint">In CricHeroes, open your profile → Share → Copy link. Team owners can use it to view your statistics during the auction. Your registered number alone cannot open your profile.</p>
-                  <Field
+                  />}
+                  {enabled('cricHeroesProfileURL') && <p className="field-hint">In CricHeroes, open your profile → Share → Copy link. Team owners can use it to view your statistics during the auction. Your registered number alone cannot open your profile.</p>}
+                  {enabled('phone') && <Field
                     label="Phone number *"
                     name="phone"
                     required
@@ -228,22 +245,23 @@ export default function Registration({ id }: { id: string }) {
                     pattern="[0-9]{10}"
                     maxLength={10}
                     autoComplete="tel"
-                  />
-                  <Field
+                  />}
+                  {enabled('altPhone') && <Field
                     label="Alternate phone"
                     name="altPhone"
                     inputMode="numeric"
                     pattern="[0-9]{10}"
                     maxLength={10}
-                  />
-                  <Field
-                    label="Address *"
+                  />}
+                  {enabled('address') && <Field
+                    label="Private address *"
                     name="address"
                     required
                     maxLength={1000}
                     className="full"
-                  />
-                  <label className="field">
+                  />}
+                  {enabled('hometown') && <Field label="Town / village (shown on player cards)" name="hometown" maxLength={100} placeholder="e.g. Hyderabad" autoComplete="address-level2" />}
+                  {enabled('playerType') && <label className="field">
                     Player role *
                     <select name="playerType" required>
                       <option value="">Select your role</option>
@@ -251,8 +269,8 @@ export default function Registration({ id }: { id: string }) {
                         <option key={r}>{r}</option>
                       ))}
                     </select>
-                  </label>
-                  <label className="field">
+                  </label>}
+                  {enabled('availability') && <label className="field">
                     Availability *
                     <select name="availability" required>
                       <option value="">Select availability</option>
@@ -264,8 +282,9 @@ export default function Registration({ id }: { id: string }) {
                           <option key={v}>{v}</option>
                         ))}
                     </select>
-                  </label>
+                  </label>}
                 </div>
+                {enabled('photo') && <>
                 <h2 className="form-section">
                   <span className="section-number">02</span> Put a face to the
                   name
@@ -324,6 +343,7 @@ export default function Registration({ id }: { id: string }) {
                     />
                   </div>
                 )}
+                </>}
                 {s.fee > 0 && (
                   <>
                     <h2 className="form-section">
@@ -358,10 +378,11 @@ export default function Registration({ id }: { id: string }) {
                     </div>
                   </>
                 )}
+                <RegistrationCustomFields fields={s.registrationFields || []} />
                 <div className="terms">{s.terms}</div>
                 <label className="check-field">
                   <input type="checkbox" name="agreed" required />I agree to the
-                  tournament terms. My player name, photo, role, and auction
+                  tournament terms. My player number, name, photo, role, availability, town/village, and auction
                   result may be shown on the public live page when enabled by
                   the organizer.
                 </label>
@@ -393,10 +414,8 @@ export default function Registration({ id }: { id: string }) {
           )}
         </>
       )}
-      <footer>
-        MADE FOR THE LOVE OF THE GAME.
-        <span>boundary · Cricket Auction Studio</span>
-      </footer>
+      <SocialFooter />
+    </div>
     </div>
   );
 }

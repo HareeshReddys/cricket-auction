@@ -1,6 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
 import { request, money } from "./studio";
+import { BrandLogo, FollowButton } from "./brand";
+import SocialFooter from "./social-footer";
+import EntityLogo from "./entity-logo";
 export default function Page() {
   const [items, setItems] = useState<any[] | null>(null),
     [error, setError] = useState("");
@@ -10,11 +13,10 @@ export default function Page() {
       .catch((e) => setError(e.message));
   }, []);
   return (
-    <div className="public-shell">
+    <div className="public-shell tournament-directory">
       <header className="public-top">
-        <a className="logo" href="#/">
-          <span className="logo-mark">b.</span>boundary
-        </a>
+        <BrandLogo edition="FIND YOUR NEXT GAME" />
+        <FollowButton />
         <a href="#/">Organizer workspace ↗</a>
       </header>
       <section className="public-hero">
@@ -26,7 +28,7 @@ export default function Page() {
       <div className="live-teams">
         {items?.map((t) => (
           <a className="panel live-team" href={"#/register/" + t.id} key={t.id}>
-            <h2>{t.name}</h2>
+            <div className="directory-tournament-title"><EntityLogo src={t.logo} name={t.name} /><h2>{t.name}</h2></div>
             <p>
               {t.date || "Date to be announced"} ·{" "}
               {t.venue || "Venue to be announced"}
@@ -43,10 +45,7 @@ export default function Page() {
           No tournaments are open for registration yet. Check back soon.
         </div>
       )}
-      <footer>
-        MADE FOR THE LOVE OF THE GAME.
-        <span>boundary · Cricket Auction Studio</span>
-      </footer>
+      <SocialFooter />
     </div>
   );
 }

@@ -13,8 +13,10 @@ function failure(e){var el=document.getElementById('persistentError');el.hidden=
 function renderEverything(){updateAll();renderTeamSetup();renderPlayerSetup();renderStartHint();renderAuction();renderTeams();renderUnsold();document.querySelectorAll('img').forEach(function(i){i.loading='lazy'})}
 async function snapshot(){
  var d=await call(apiRoot+'/snapshot');currentTournament=d.tournament;serverRevision=d.revision;serverVersion=d.tournament.version;allPlayers=d.players.slice().reverse();teams=d.teams;auctPlayers=[];mergeAuctState(d.auctState);
- document.title=currentTournament.name+' · Boundary';document.getElementById('tournamentName').textContent=currentTournament.name;
+ document.title=currentTournament.name+' · '+(document.querySelector('.auction-brand')?.dataset.brand||'Auction Dashboard');document.getElementById('tournamentName').textContent=currentTournament.name;
  document.getElementById('registrationLink').href='./#/register/'+tournamentId;
+ var tournamentLogo=document.getElementById('tournamentWorkspaceLogo');if(tournamentLogo){tournamentLogo.hidden=!currentTournament.settings.logo;if(currentTournament.settings.logo)tournamentLogo.src=backend+currentTournament.settings.logo;else tournamentLogo.removeAttribute('src')}
+ document.getElementById('liveAudienceLink').href='./#/live/'+tournamentId;document.getElementById('liveAudienceLink').hidden=!currentTournament.settings.liveEnabled;
  var base=document.getElementById('defBase');if(base&&!base.dataset.configured){base.value=currentTournament.settings.basePrice;base.dataset.configured='true'}
  var budget=document.getElementById('tBudget');if(budget&&!budget.dataset.configured){budget.value=currentTournament.settings.teamBudget;budget.dataset.configured='true'}
  autoSyncVerified();document.getElementById('app').style.display='block';sessionStorage.setItem('boundary_snapshot_'+tournamentId,JSON.stringify(d));renderEverything();
@@ -58,6 +60,8 @@ function restoreSnapshot(){try{var d=JSON.parse(sessionStorage.getItem('boundary
 var originalOpenPhoto=openPhoto;
 openPhoto=function(src,name,valid){var p=allPlayers.find(function(p){return p.PhotoURL===src||p.PhotoThumbURL===src});return originalOpenPhoto(p?p.PhotoURL:src,name,valid)};
 function previewURL(src){var p=allPlayers.find(function(p){return p.PhotoURL===src});return p&&p.PhotoThumbURL?p.PhotoThumbURL:src;}
+var syncBeforePlayerDetails=autoSyncVerified;
+autoSyncVerified=function(){syncBeforePlayerDetails();auctPlayers=auctPlayers.map(function(p){var r=allPlayers.find(function(r){return r.RegID===p.id});return Object.assign({},p,{playerNumber:r?.PlayerNumber||'',hometown:r?.From||''})})};
 
 // CricHeroes profiles open on CricHeroes, using that browser's own login session.
 function cricHeroesURL(value){
@@ -69,9 +73,24 @@ function cricHeroesURL(value){
 function cricHeroesMarkup(id){
  var p=allPlayers.find(function(p){return p.RegID===id});if(!p)return '';
  var url=cricHeroesURL(p.CricHeroesProfileURL)||cricHeroesURL(p.CricHeroesNum);
- return '<div class="ch-profile"><span>'+esc(p.CricHeroesNum||'')+'</span>'
+ return '<div class="ch-profile">'+playerIdentityMarkup(id,true)
  +(url?'<a class="ch-stats" href="'+url+'" target="_blank" rel="noopener noreferrer" aria-label="View CricHeroes stats for '+esc(p.Name)+'">View CricHeroes stats ↗</a>':'<small>Profile link needed to view stats</small>')
  +(!currentTournament?.settings.archived?'<button type="button" class="ch-edit" onclick="event.stopPropagation();editCricHeroes(\''+escJs(id)+'\')">'+(url?'Edit profile link':'Add profile link')+'</button>':'')+'</div>';
+}
+function playerIdentityMarkup(id,editable){
+ var p=allPlayers.find(function(r){return r.RegID===id});if(!p)return '';
+ return '<div class="player-identity"><span class="player-number">Player '+esc(p.PlayerNumber||'number pending')+'</span><span class="player-from">From: '+esc(p.From||'Location not provided')+'</span>'
+ +(editable&&!currentTournament?.settings.archived?'<button class="ch-edit" type="button" onclick="editPlayerHometown(\''+escJs(id)+'\')">'+(p.From?'Edit town / village':'Add town / village')+'</button>':'')+'</div>';
+}
+async function editPlayerHometown(id){
+ var p=allPlayers.find(function(r){return r.RegID===id});if(!p||mutationPending||fetchPending)return;
+ var hometown=prompt('Public town / village for '+p.Name+'\nUse a town or village only. Private address and phone numbers stay private.',p.From||'');
+ if(hometown===null)return;if(hometown.trim().length>100){notify('Use 100 characters or fewer.');return}
+ mutationPending=true;document.getElementById('saveBlocker').hidden=false;indicate('Saving player details…');
+ try{await call(apiRoot+'/player-profile',{regId:id,hometown:hometown});await snapshot();
+ if(document.getElementById('detailModal').classList.contains('open'))viewPlayer(id);
+ var panel=document.getElementById('bidCricHeroes');if(panel&&bidPlayer?.id===id)panel.innerHTML=cricHeroesPanel(id);
+ }catch(e){failure(e)}finally{mutationPending=false;document.getElementById('saveBlocker').hidden=true}
 }
 function cricHeroesPanel(id){return cricHeroesMarkup(id)+'<p class="ch-help">Opens CricHeroes in a new tab. Use your own CricHeroes login; some insights require Pro. Your auction stays open.</p>'}
 async function editCricHeroes(id){
@@ -86,6 +105,56 @@ async function editCricHeroes(id){
  }catch(e){failure(e)}finally{mutationPending=false;document.getElementById('saveBlocker').hidden=true}
 }
 var originalViewPlayer=viewPlayer;
-viewPlayer=function(id){originalViewPlayer(id);if(!allPlayers.some(function(p){return p.RegID===id}))return;var panel=document.createElement('section');panel.className='ch-detail';panel.innerHTML=cricHeroesPanel(id);document.getElementById('dmBody').prepend(panel)};
+viewPlayer=function(id){originalViewPlayer(id);var p=allPlayers.find(function(p){return p.RegID===id});if(!p)return;var panel=document.createElement('section');panel.className='ch-detail';panel.innerHTML=cricHeroesPanel(id);document.getElementById('dmBody').prepend(panel);if(p.CustomFields?.length){var answers=document.createElement('section');answers.className='custom-registration-answers';answers.innerHTML='<h4>Registration answers</h4>'+p.CustomFields.map(function(field){var value=p.CustomAnswers?.[field.id];return '<div class="irow"><span class="il">'+esc(field.label)+'</span><span class="iv">'+esc(typeof value==='boolean'?(value?'Yes':'No'):value==null||value===''?'—':value)+'</span></div>'}).join('');document.getElementById('dmBody').appendChild(answers)}};
 var originalOpenBid=openBid;
 openBid=function(id){originalOpenBid(id);if(!bidPlayer)return;var panel=document.getElementById('bidCricHeroes');if(!panel){panel=document.createElement('section');panel.id='bidCricHeroes';document.getElementById('bidCricNum').after(panel)}document.getElementById('bidCricNum').hidden=true;panel.innerHTML=cricHeroesPanel(id)};
+
+// Serialize live announcements so a quick reveal/close cannot publish out of order.
+var announcedPlayerId=null,liveAnnouncementQueue=Promise.resolve();
+function publishLivePlayer(id){
+ var previous=announcedPlayerId;announcedPlayerId=id;
+ if(!id&&!previous)return liveAnnouncementQueue;
+ liveAnnouncementQueue=liveAnnouncementQueue.catch(function(){}).then(function(){
+  return call(apiRoot+'/live-player',{regId:id,previousRegId:previous});
+ }).catch(function(e){notify('Live audience update failed: '+e.message)});
+ return liveAnnouncementQueue;
+}
+var openBidBeforeLive=openBid;
+openBid=function(id){openBidBeforeLive(id);var contact=document.getElementById('bidPhone');if(contact){contact.textContent='';contact.hidden=true}if(bidPlayer)publishLivePlayer(bidPlayer.id)};
+var closeBeforeLive=closeM;
+closeM=function(id){var player=id==='bidModal'&&bidPlayer?bidPlayer.id:null;closeBeforeLive(id);if(player&&announcedPlayerId===player)publishLivePlayer(null)};
+
+function teamLogoMarkup(team){
+ if(!team.logo)return '';
+ return '<div class="team-logo-cover"><img src="'+esc(backend+team.logo)+'" alt="'+esc(team.name)+' logo" loading="lazy" onerror="this.parentElement.hidden=true"/></div>';
+}
+var renderTeamSetupBeforeLogos=renderTeamSetup;
+renderTeamSetup=function(){
+ renderTeamSetupBeforeLogos();
+ document.querySelectorAll('#teamSetupList > div > div').forEach(function(row,index){
+  var team=teams[index];if(!team)return;row.classList.add('team-setup-logo-row');
+  if(team.logo){var logo=document.createElement('div');logo.innerHTML=teamLogoMarkup(team);row.prepend(logo.firstElementChild)}
+  var controls=document.createElement('div');controls.className='team-logo-controls';
+  var label=document.createElement('label');label.textContent=team.logo?'Replace team logo':'Upload team logo';
+  var input=document.createElement('input');input.type='file';input.accept='image/jpeg,image/png,image/webp';input.disabled=!!currentTournament?.settings.archived;
+  input.setAttribute('aria-label','Upload logo for '+team.name);input.onchange=function(){if(input.files?.[0])uploadTeamLogo(team.id,input.files[0])};
+  label.appendChild(input);controls.appendChild(label);
+  if(team.logo){var remove=document.createElement('button');remove.type='button';remove.textContent='Remove logo';remove.disabled=!!currentTournament?.settings.archived;remove.onclick=function(){saveTeamLogo(team.id,'')};controls.appendChild(remove)}
+  row.appendChild(controls);
+ });
+};
+function saveTeamLogo(teamId,url){
+ if(mutationPending||fetchPending||currentTournament?.settings.archived)return;
+ return saveAuctionToSheet(teams.map(function(t){return t.id===teamId?Object.assign({},t,{logo:url}):t}),auctPlayers.map(function(p){return {id:p.id,basePrice:p.basePrice,status:p.status,soldTo:p.soldTo,soldPrice:p.soldPrice,isFree:!!p.isFree,comment:p.comment||''}}));
+}
+async function uploadTeamLogo(teamId,file){
+ if(mutationPending||fetchPending||currentTournament?.settings.archived)return;
+ if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>12*1024*1024||!file.size){notify('Choose a JPG, PNG or WebP up to 12 MB.');return}
+ mutationPending=true;document.getElementById('saveBlocker').hidden=false;indicate('Uploading team logo…');
+ try{
+  var image=await new Promise(function(resolve,reject){var reader=new FileReader();reader.onload=function(){resolve(reader.result)};reader.onerror=function(){reject(new Error('Could not read image.'))};reader.readAsDataURL(file)});
+  var uploaded=await call(apiRoot+'/team-logo',{image:image});
+  mutationPending=false;
+  await saveTeamLogo(teamId,uploaded.url);
+ }catch(e){failure(e)}finally{mutationPending=false;document.getElementById('saveBlocker').hidden=true}
+}

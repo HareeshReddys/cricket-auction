@@ -62,7 +62,7 @@ class Bucket {
 }
 async function fixture(databaseAssets = false) {
   const sqlite = new DatabaseSync(":memory:");
-  for (const file of ["0001_tournaments.sql", "0002_accounts_and_sync.sql", "0003_database_assets.sql"])
+  for (const file of ["0001_tournaments.sql", "0002_accounts_and_sync.sql", "0003_database_assets.sql", "0004_live_player.sql", "0005_player_numbers.sql"])
     sqlite.exec(
       await fs.readFile(
         new URL("../backend/migrations/" + file, import.meta.url),
@@ -460,4 +460,249 @@ test("CricHeroes links are validated, saved on registration, and editable only w
   await call(root+'/cricheroes',{regId:p.regId,profileURL:''},admin.token);
   snap=await call(root+'/snapshot',null,admin.token);
   assert.equal(snap.players[0].CricHeroesProfileURL,'');
+});
+
+test('live audience sees only completed signings and the authorized current player, never the waiting queue', async () => {
+  const { call, admin, sqlite } = await fixture();
+  const t = await call('/tournaments', { name: 'Audience Night', settings }, admin.token, 'POST', 201);
+  const root = '/tournaments/' + t.id;
+  const ids = [];
+  for (let i = 0; i < 3; i++) {
+    const p = await call(root + '/register', { ...registration, name: ['Current Player', 'Hidden Waiting Player', 'Unverified Player'][i], phone: '987650002' + i, photoURL: 'data:image/png;base64,' + Buffer.from(image).toString('base64') }, null, 'POST', 201);
+    ids.push(p.regId);
+    if (i < 2) await call(root + '/legacy', { action: 'updateStatus', regId: p.regId, status: 'Verified' }, admin.token);
+  }
+  let live = await call(root + '/live');
+  assert.equal(live.players.length, 0);
+  assert.equal(live.currentPlayer, null);
+  await call(root + '/live-player', { regId: ids[0] }, null, 'POST', 401);
+  await call(root + '/live-player', { regId: ids[2] }, admin.token, 'POST', 409);
+  await call(root + '/live-player', { regId: 'missing' }, admin.token, 'POST', 409);
+  await call(root + '/live-player', { regId: ids[0] }, admin.token);
+  live = await call(root + '/live');
+  assert.equal(live.currentPlayer.id, ids[0]);
+  assert.equal(live.currentPlayer.basePrice, 3000);
+  assert.equal(live.players.length, 0);
+  assert.ok(!JSON.stringify(live).includes('Hidden Waiting Player'));
+  assert.ok(!JSON.stringify(live).includes(registration.address));
+  assert.ok(!JSON.stringify(live).includes('9876500020'));
+  const unchanged = await call(root + '/live?version=' + encodeURIComponent(live.version));
+  assert.equal(unchanged.unchanged, true);
+  // An older browser closing its bid must not clear a newer browser's selection.
+  await call(root + '/live-player', { regId: ids[1] }, admin.token);
+  await call(root + '/live-player', { regId: null, previousRegId: ids[0] }, admin.token);
+  live = await call(root + '/live');
+  assert.equal(live.currentPlayer.id, ids[1]);
+  // Expiry changes the public version even if no other tournament update happened.
+  sqlite.prepare('UPDATE auctions SET active_until=0 WHERE tournament_id=?').run(t.id);
+  const expired = await call(root + '/live?version=' + encodeURIComponent(live.version));
+  assert.equal(expired.currentPlayer, null);
+  assert.notEqual(expired.version, live.version);
+  await call(root + '/live-player', { regId: ids[0] }, admin.token);
+  const snap = await call(root + '/snapshot', null, admin.token);
+  await call(root + '/legacy', { action: 'saveAuction', revision: snap.revision, teams: [{ id: 'one', name: 'Midnight XI', color: '#54d8ba', initialBudget: 100000 }], auctState: [{ id: ids[0], status: 'sold', soldTo: 'one', soldPrice: 8000, basePrice: 3000 }] }, admin.token);
+  live = await call(root + '/live');
+  assert.equal(live.currentPlayer, null);
+  assert.equal(live.players.length, 1);
+  assert.equal(live.players[0].soldTo, 'one');
+  assert.equal(live.players[0].soldPrice, 8000);
+  assert.equal(live.teams[0].budget, 92000);
+  assert.equal(sqlite.prepare('SELECT active_player FROM auctions WHERE tournament_id=?').get(t.id).active_player, null);
+  await call(root + '/live-player', { regId: ids[0] }, admin.token, 'POST', 409);
+  const other = await call('/tournaments', { name: 'Another tournament', settings }, admin.token, 'POST', 201);
+  await call('/tournaments/' + other.id + '/live-player', { regId: ids[1] }, admin.token, 'POST', 409);
+  const inv = await call(root + '/invites', { email: 'audience-owner@example.test' }, admin.token);
+  const owner = await call('/auth/accept-invite', { token: inv.token, email: 'audience-owner@example.test', password: 'audience-owner-password-123' });
+  await call('/tournaments/' + other.id + '/live-player', { regId: ids[1] }, owner.token, 'POST', 403);
+});
+
+test('player numbers stay stable and are never reused; public hometown is separate from private address and phone', async () => {
+  const { call, admin } = await fixture();
+  const t = await call('/tournaments', { name: 'Numbered auction', settings }, admin.token, 'POST', 201);
+  const root = '/tournaments/' + t.id;
+  async function register(i, hometown = '') {
+    return call(root + '/register', { ...registration, name: 'Numbered Player ' + i, phone: '987650020' + i, hometown, photoURL: 'data:image/png;base64,' + Buffer.from(image).toString('base64') }, null, 'POST', 201);
+  }
+  const first = await register(0, 'Hyderabad');
+  const second = await register(1);
+  assert.equal(first.playerNumber, 'P-001');
+  assert.equal(second.playerNumber, 'P-002');
+  await call(root + '/legacy', { action: 'deletePlayer', regId: second.regId }, admin.token);
+  const third = await register(2);
+  assert.equal(third.playerNumber, 'P-003');
+  const concurrent = await Promise.all([register(3), register(4)]);
+  assert.deepEqual(concurrent.map(p => p.playerNumber).sort(), ['P-004', 'P-005']);
+  let snap = await call(root + '/snapshot', null, admin.token);
+  assert.equal(snap.players.find(p => p.RegID === first.regId).PlayerNumber, 'P-001');
+  assert.equal(snap.players.find(p => p.RegID === first.regId).From, 'Hyderabad');
+  await call(root + '/legacy', { action: 'updateStatus', regId: first.regId, status: 'Verified' }, admin.token);
+  await call(root + '/live-player', { regId: first.regId }, admin.token);
+  let live = await call(root + '/live');
+  assert.equal(live.currentPlayer.playerNumber, 'P-001');
+  assert.equal(live.currentPlayer.hometown, 'Hyderabad');
+  assert.equal(live.currentPlayer.availability, registration.availability);
+  assert.ok(!JSON.stringify(live).includes(registration.address));
+  assert.ok(!JSON.stringify(live).includes('9876500200'));
+  await call(root + '/player-profile', { regId: first.regId, hometown: 'Chittoor' }, null, 'POST', 401);
+  await call(root + '/player-profile', { regId: first.regId, hometown: 'Chittoor' }, admin.token);
+  live = await call(root + '/live');
+  assert.equal(live.currentPlayer.hometown, 'Chittoor');
+  await call(root + '/player-profile', { regId: first.regId, hometown: '' }, admin.token);
+  live = await call(root + '/live');
+  assert.equal(live.currentPlayer.hometown, '');
+  snap = await call(root + '/snapshot', null, admin.token);
+  assert.equal(snap.players.find(p => p.RegID === first.regId).Address, registration.address);
+  const other = await call('/tournaments', { name: 'Other numbered auction', settings }, admin.token, 'POST', 201);
+  await call('/tournaments/' + other.id + '/player-profile', { regId: first.regId, hometown: 'Wrong tournament' }, admin.token, 'POST', 404);
+});
+
+test('existing registrations receive chronological per-tournament player numbers during migration', async () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec(await fs.readFile(new URL('../backend/migrations/0001_tournaments.sql', import.meta.url), 'utf8'));
+  for (const id of ['one','two']) db.prepare('INSERT INTO tournaments(id,name,settings,created_at) VALUES(?,?,?,?)').run(id,id,'{}','2026-01-01');
+  for (const [id, tournament] of [['a','one'],['b','two'],['c','one']]) db.prepare('INSERT INTO players(id,tournament_id,phone,utr,data) VALUES(?,?,?,?,?)').run(id,tournament,id,id,'{}');
+  db.exec(await fs.readFile(new URL('../backend/migrations/0005_player_numbers.sql', import.meta.url), 'utf8'));
+  assert.deepEqual(db.prepare('SELECT player_number FROM players ORDER BY rowid').all().map(p => p.player_number), [1,1,2]);
+  assert.equal(db.prepare('SELECT last_number FROM player_sequences WHERE tournament_id=?').get('one').last_number, 2);
+  assert.equal(db.prepare('SELECT last_number FROM player_sequences WHERE tournament_id=?').get('two').last_number, 1);
+  db.close();
+});
+
+test('all registration themes can be saved independently per tournament and invalid themes are rejected', async () => {
+  const { registrationThemes } = await import('../backend/src/registration-themes.ts');
+  const { call, admin } = await fixture();
+  assert.ok(registrationThemes.length >= 10);
+  assert.equal(new Set(registrationThemes.map(t => t.id)).size, registrationThemes.length);
+  const a = await call('/tournaments', { name: 'Theme owner', settings }, admin.token, 'POST', 201);
+  const b = await call('/tournaments', { name: 'Other theme owner', settings }, admin.token, 'POST', 201);
+  for (const theme of registrationThemes) {
+    const t = (await call('/tournaments/' + a.id)).tournament;
+    await call('/tournaments/' + a.id, { name: t.name, settings: { ...t.settings, registrationTheme: theme.id }, version: t.version }, admin.token, 'PATCH');
+    const updated = (await call('/tournaments/' + a.id)).tournament;
+    assert.equal(updated.settings.registrationTheme, theme.id);
+    assert.equal(updated.settings.registrationOpen, true);
+    assert.equal((await call('/tournaments/' + b.id)).tournament.settings.registrationTheme, 'midnight');
+  }
+  const t = (await call('/tournaments/' + a.id)).tournament;
+  await call('/tournaments/' + a.id, { name: t.name, settings: { ...t.settings, registrationTheme: 'not-a-theme' }, version: t.version }, admin.token, 'PATCH', 400);
+  const invitation = await call('/tournaments/' + a.id + '/invites', { email: 'theme-owner@example.test' }, admin.token);
+  const owner = await call('/auth/accept-invite', { token: invitation.token, email: 'theme-owner@example.test', password: 'theme-owner-password-123' });
+  await call('/tournaments/' + a.id, { name: t.name, settings: { ...t.settings, registrationTheme: 'rose' }, version: t.version }, owner.token, 'PATCH');
+  const other = (await call('/tournaments/' + b.id)).tournament;
+  await call('/tournaments/' + b.id, { name: other.name, settings: { ...other.settings, registrationTheme: 'rose' }, version: other.version }, owner.token, 'PATCH', 403);
+});
+
+for (const databaseAssets of [false, true]) {
+  test(`tournament and team logos preserve image bytes, persist through auction saves and reject foreign images (${databaseAssets ? 'D1' : 'R2'})`, async () => {
+    const { call, admin, env } = await fixture(databaseAssets);
+    const a = await call('/tournaments', { name: 'Logo tournament', settings }, admin.token, 'POST', 201);
+    const b = await call('/tournaments', { name: 'Foreign tournament', settings }, admin.token, 'POST', 201);
+    const root = '/tournaments/' + a.id;
+    const payload = { image: 'data:image/png;base64,' + Buffer.from(image).toString('base64') };
+    await call(root + '/logo', payload, null, 'POST', 401);
+    const logo = await call(root + '/logo', payload, admin.token);
+    const cover = await call(root + '/banner', payload, admin.token);
+    const teamLogo = await call(root + '/team-logo', payload, admin.token);
+    for (const uploaded of [logo, cover, teamLogo]) {
+      const key = uploaded.url.split('/').pop();
+      assert.deepEqual(new Uint8Array(await new Response((await assetStorage(env).get(key)).body).arrayBuffer()), image);
+    }
+    let t = (await call(root)).tournament;
+    await call(root, { name: t.name, settings: { ...t.settings, logo: logo.url, banner: cover.url, registrationTheme: 'violet' }, version: t.version }, admin.token, 'PATCH');
+    t = (await call(root)).tournament;
+    assert.equal(t.settings.logo, 'https://api.example.test' + logo.url);
+    assert.equal(t.settings.banner, 'https://api.example.test' + cover.url);
+    assert.equal(t.settings.registrationTheme, 'violet');
+    const open = await call('/open-tournaments');
+    assert.equal(open.tournaments.find(x => x.id === a.id).logo, t.settings.logo);
+    const team = { id: 'one', name: 'Logo XI', color: '#54d8ba', initialBudget: 100000, logo: teamLogo.url };
+    await call(root + '/legacy', { action: 'saveAuction', teams: [team], auctState: [], revision: 0 }, admin.token);
+    let snap = await call(root + '/snapshot', null, admin.token);
+    assert.equal(snap.teams[0].logo, teamLogo.url);
+    assert.equal(snap.teams[0].budget, 100000);
+    assert.equal((await call(root + '/live')).teams[0].logo, 'https://api.example.test' + teamLogo.url);
+    await call(root + '/legacy', { action: 'saveAuction', teams: [{ ...team, name: 'Renamed XI' }], auctState: [], revision: snap.revision }, admin.token);
+    snap = await call(root + '/snapshot', null, admin.token);
+    assert.equal(snap.teams[0].logo, teamLogo.url);
+    for (const invalidLogo of ['https://evil.test/logo.png', logo.url]) {
+      await call(root + '/legacy', { action: 'saveAuction', teams: [{ ...team, logo: invalidLogo }], auctState: [], revision: snap.revision }, admin.token, 'POST', 400);
+    }
+    await call('/tournaments/' + b.id + '/legacy', { action: 'saveAuction', teams: [team], auctState: [], revision: 0 }, admin.token, 'POST', 400);
+    const other = (await call('/tournaments/' + b.id)).tournament;
+    await call('/tournaments/' + b.id, { name: other.name, settings: { ...other.settings, logo: logo.url }, version: other.version }, admin.token, 'PATCH', 400);
+    await call(root + '/legacy', { action: 'saveAuction', teams: [{ ...team, logo: '' }], auctState: [], revision: snap.revision }, admin.token);
+    snap = await call(root + '/snapshot', null, admin.token);
+    assert.equal(snap.teams[0].logo, '');
+    assert.equal(snap.teams[0].budget, 100000);
+    const invalidImage = { image: 'data:image/png;base64,' + Buffer.from('not an image').toString('base64') };
+    await call(root + '/team-logo', invalidImage, admin.token, 'POST', 400);
+    const archivedSettings = { ...snap.tournament.settings, archived: true };
+    await call(root, { name: snap.tournament.name, settings: archivedSettings, version: snap.tournament.version }, admin.token, 'PATCH');
+    await call(root + '/team-logo', payload, admin.token, 'POST', 403);
+  });
+}
+
+test('registration features validate custom answers, respect removed fields and keep answers private after configuration changes', async () => {
+  const { call, admin } = await fixture();
+  const hidden = ['cricHeroesNum','cricHeroesProfileURL','altPhone','address','hometown','availability','photo'];
+  const feature = (id, type, extra = {}) => ({ id, type, label: id, required: true, options: [], content: '', ...extra });
+  const fields = [feature('note','text'), feature('size','select',{ options: ['M','L',''] }), feature('number','number'), feature('birth','date'), feature('confirm','checkbox'), feature('instructions','info',{ content: 'Bring your own kit.' })];
+  const a = await call('/tournaments', { name: 'Flexible form', settings: { ...settings, hiddenRegistrationFields: hidden, registrationFields: fields, registrationDisplay: { date: false, venue: false, fee: false, basePrice: true } } }, admin.token, 'POST', 201);
+  const root = '/tournaments/' + a.id;
+  const answers = { note: 'PRIVATE-NOTE-123', size: 'L', number: 18.5, birth: '2000-02-29', confirm: true };
+  const body = { name: 'Custom player', phone: '9876500300', playerType: 'Bowler', agreed: true, customAnswers: answers };
+  await call(root + '/register', { ...body, customAnswers: {} }, null, 'POST', 400);
+  for (const invalid of [{ size: 'XL' }, { number: 'not-a-number' }, { birth: '2026-02-30' }, { confirm: false }]) await call(root + '/register', { ...body, customAnswers: { ...answers, ...invalid } }, null, 'POST', 400);
+  const form = new FormData();
+  for (const [key, value] of Object.entries(body)) form.set(key, typeof value === 'object' ? JSON.stringify(value) : String(value));
+  const p = await call(root + '/register', form, null, 'POST', 201);
+  let snap = await call(root + '/snapshot', null, admin.token);
+  const player = snap.players.find(x => x.RegID === p.regId);
+  assert.equal(player.Address, ''); assert.equal(player.PhotoURL, ''); assert.equal(player.CricHeroesNum, '');
+  assert.equal(player.CustomAnswers.number, 18.5); assert.equal(player.CustomAnswers.confirm, true); assert.equal(player.CustomAnswers.note, 'PRIVATE-NOTE-123');
+  assert.ok(!('instructions' in player.CustomAnswers));
+  assert.equal(player.CustomFields.find(f => f.id === 'size').label, 'size');
+  assert.equal(snap.tournament.settings.registrationDisplay.date, false);
+  assert.equal(snap.tournament.settings.registrationDisplay.basePrice, true);
+  assert.deepEqual(snap.tournament.settings.registrationFields.find(f => f.id === 'size').options, ['M','L']);
+  await call(root + '/legacy', { action: 'updateStatus', regId: p.regId, status: 'Verified' }, admin.token);
+  await call(root + '/live-player', { regId: p.regId }, admin.token);
+  const live = await call(root + '/live');
+  assert.ok(!JSON.stringify(live).includes('PRIVATE-NOTE-123'));
+  assert.ok(!JSON.stringify(live).includes('CustomAnswers'));
+  snap = await call(root + '/snapshot', null, admin.token);
+  const allHidden = (await import('../backend/src/registration-fields.ts')).registrationBuiltIns.map(f => f.id);
+  await call(root, { name: snap.tournament.name, version: snap.tournament.version, settings: { ...snap.tournament.settings, hiddenRegistrationFields: allHidden, registrationFields: [] } }, admin.token, 'PATCH');
+  const anonymous = await call(root + '/register', { agreed: true }, null, 'POST', 201);
+  const anonymousAgain = await call(root + '/register', { agreed: true }, null, 'POST', 201);
+  snap = await call(root + '/snapshot', null, admin.token);
+  const hiddenPlayer = snap.players.find(x => x.RegID === anonymous.regId);
+  assert.equal(hiddenPlayer.Name, 'Player ' + anonymous.playerNumber);
+  assert.equal(hiddenPlayer.Phone, ''); assert.equal(hiddenPlayer.PlayerType, 'Not specified');
+  assert.notEqual(anonymousAgain.playerNumber, anonymous.playerNumber);
+  assert.equal(snap.players.find(x => x.RegID === p.regId).CustomAnswers.note, 'PRIVATE-NOTE-123');
+  assert.equal(snap.players.find(x => x.RegID === p.regId).CustomFields.find(f => f.id === 'size').label, 'size');
+  for (const invalidSettings of [{ hiddenRegistrationFields: ['not-real'] }, { registrationFields: [feature('same','text'),feature('same','text')] }, { registrationFields: [feature('bad','script')] }, { registrationFields: [feature('bad','select',{ options: [] })] }]) await call(root, { name: snap.tournament.name, version: snap.tournament.version, settings: { ...snap.tournament.settings, ...invalidSettings } }, admin.token, 'PATCH', 400);
+});
+
+test('registration background images are owned uploads, saved in settings and exposed as public image URLs', async () => {
+  const { call, admin, env } = await fixture(true);
+  const a = await call('/tournaments', { name: 'Background form', settings }, admin.token, 'POST', 201);
+  const b = await call('/tournaments', { name: 'Other background form', settings }, admin.token, 'POST', 201);
+  const root = '/tournaments/' + a.id;
+  const payload = { image: 'data:image/png;base64,' + Buffer.from(image).toString('base64') };
+  await call(root + '/background', payload, null, 'POST', 401);
+  const upload = await call(root + '/background', payload, admin.token);
+  const file = await assetStorage(env).get(upload.url.split('/').pop());
+  assert.deepEqual(new Uint8Array(await new Response(file.body).arrayBuffer()), image);
+  const t = (await call(root)).tournament;
+  await call(root, { name: t.name, version: t.version, settings: { ...t.settings, registrationBackground: upload.url } }, admin.token, 'PATCH');
+  const publicTournament = (await call(root)).tournament;
+  assert.equal(publicTournament.settings.registrationBackground, 'https://api.example.test' + upload.url);
+  const other = (await call('/tournaments/' + b.id)).tournament;
+  await call('/tournaments/' + b.id, { name: other.name, version: other.version, settings: { ...other.settings, registrationBackground: upload.url } }, admin.token, 'PATCH', 400);
+  const snap = await call(root + '/snapshot', null, admin.token);
+  await call(root, { name: t.name, version: snap.tournament.version, settings: { ...snap.tournament.settings, registrationBackground: 'https://evil.test/image.jpg' } }, admin.token, 'PATCH', 400);
+  await call(root, { name: t.name, version: snap.tournament.version, settings: { ...snap.tournament.settings, registrationBackground: '' } }, admin.token, 'PATCH');
+  assert.equal((await call(root)).tournament.settings.registrationBackground, '');
 });

@@ -31,6 +31,12 @@ import {
   type Settings as TournamentSettings,
 } from "../../backend/src/domain";
 import { request, route, logout, originalImage, API } from "./client";
+import SocialFooter from "./social-footer";
+import { BrandLogo, FollowButton, brand } from "./brand";
+import RegistrationThemePicker from "./registration-theme-picker";
+import EntityLogo from "./entity-logo";
+import RegistrationFeatureBuilder from "./registration-feature-builder";
+import type { RegistrationConfiguration } from "../../backend/src/registration-fields";
 export { request } from "./client";
 export const money = (n: number) =>
   "₹" + Number(n || 0).toLocaleString("en-IN");
@@ -43,6 +49,7 @@ type Tournament = {
   pending: number;
 };
 export default function Studio() {
+  const [registrationPreview, setRegistrationPreview] = useState<RegistrationConfiguration>();
   const [session, setSession] = useState<any>(null),
     [items, setItems] = useState<Tournament[]>([]),
     [loading, setLoading] = useState(true),
@@ -57,6 +64,7 @@ export default function Studio() {
     setToast(s);
     setTimeout(() => setToast(""), 3500);
   };
+  useEffect(() => { if (editing === undefined) setRegistrationPreview(undefined); }, [editing]);
   const load = useCallback(async () => {
     try {
       const s = await request("/api/auth/session");
@@ -88,6 +96,9 @@ export default function Studio() {
         ...defaults,
         ...editing?.settings,
         ...data,
+        hiddenRegistrationFields: JSON.parse(String(data.hiddenRegistrationFields || '[]')),
+        registrationDisplay: JSON.parse(String(data.registrationDisplay || '{}')),
+        registrationFields: JSON.parse(String(data.registrationFields || '[]')),
         fee: Number(data.fee),
         basePrice: Number(data.basePrice),
         teamBudget: Number(data.teamBudget),
@@ -177,10 +188,7 @@ export default function Studio() {
   return (
     <div className="studio">
       <aside className="sidebar">
-        <a className="logo" href="#/">
-          <span className="logo-mark">b.</span>boundary
-          <span className="logo-dot">®</span>
-        </a>
+        <BrandLogo edition="ORGANIZER WORKSPACE" />
         <div className="workspace-label">ORGANIZER WORKSPACE</div>
         <button
           className={"side-nav " + (tab === "active" ? "selected" : "")}
@@ -222,7 +230,7 @@ export default function Studio() {
                   ? "Tournament owner"
                   : "Your workspace"}
             </strong>
-            <small>{session?.email || "Cricket Auction Studio"}</small>
+            <small>{session?.email || brand.dashboardName}</small>
           </div>
           {session?.signedIn && (
             <a
@@ -244,9 +252,7 @@ export default function Studio() {
             Workspace <ChevronRight size={14} />
             <b>{tab === "active" ? "Tournaments" : "Archive"}</b>
           </span>
-          <span className="system-status">
-            <i /> Shared tournament workspace
-          </span>
+          <div className="workspace-top-actions"><span className="system-status"><i /> Shared tournament workspace</span><FollowButton /></div>
         </header>
         <div className="content">
           <div className="page-heading">
@@ -416,9 +422,9 @@ export default function Studio() {
                     <article className="tournament-card" key={t.id}>
                       <div className={"card-banner banner-" + (i % 3)}>
                         <span className="mini-brand">
-                          BOUNDARY / TOURNAMENT {String(i + 1).padStart(2, "0")}
+                          {brand.dashboardName.toUpperCase()} / TOURNAMENT {String(i + 1).padStart(2, "0")}
                         </span>
-                        <Trophy size={83} strokeWidth={1} />
+                        {t.settings.logo ? <EntityLogo src={t.settings.logo} name={t.name} className="card-tournament-logo" /> : <Trophy size={83} strokeWidth={1} />}
                         <span className="status-pill">
                           <i />
                           {t.settings.archived
@@ -568,16 +574,13 @@ export default function Studio() {
               </div>
             </>
           )}
-          <footer>
-            MADE FOR THE LOVE OF THE GAME.
-            <span>boundary · Cricket Auction Studio</span>
-          </footer>
+          <SocialFooter />
         </div>
       </main>
       {editing !== undefined && (
         <div className="modal-backdrop">
           <section
-            className="modal"
+            className="modal tournament-settings-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="modalTitle"
@@ -599,6 +602,13 @@ export default function Studio() {
             </div>
             <form onSubmit={save}>
               <div className="form-grid">
+                <RegistrationThemePicker initialId={editing?.settings.registrationTheme} tournamentName={editing?.name || "Your tournament"} configuration={registrationPreview || editing?.settings} background={editing?.settings.registrationBackground} />
+                <RegistrationFeatureBuilder initial={editing?.settings} onChange={setRegistrationPreview} />
+                {editing && <div className="field full registration-background-settings"><span>Registration page background image</span><p>Upload your own image for the whole registration page. Your theme colors keep the form readable.</p><input type="hidden" name="registrationBackground" value={editing.settings.registrationBackground || ''} /><input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Upload registration background" disabled={busy || editing.settings.archived} onChange={async e => {
+                  const file = e.target.files?.[0]; if (!file) return; e.currentTarget.value = ''; setBusy(true); setError('');
+                  try { const image = await originalImage(file); const d = await request('/api/tournaments/' + editing.id + '/background', { method: 'POST', body: JSON.stringify({ image }) }); setEditing({ ...editing, settings: { ...editing.settings, registrationBackground: d.url } }); note('Background uploaded. Save changes to publish.'); }
+                  catch (e: any) { setError(e.message); } finally { setBusy(false); }
+                }} />{editing.settings.registrationBackground && <><img src={API + editing.settings.registrationBackground} alt="Registration background preview" /><button type="button" className="button secondary" disabled={busy} onClick={() => setEditing({ ...editing, settings: { ...editing.settings, registrationBackground: '' } })}>Remove background image</button></>}<small>JPG, PNG or WebP up to 12 MB. This is separate from the tournament cover and logo.</small></div>}
                 <Field
                   label="Tournament name"
                   name="name"
@@ -672,6 +682,21 @@ export default function Studio() {
                     defaultValue={editing?.settings.terms ?? defaults.terms}
                   />
                 </label>
+                {editing && (
+                  <div className="field full tournament-logo-settings">
+                    <span>Tournament profile picture / logo</span>
+                    <EntityLogo src={editing.settings.logo} name={editing.name} className="tournament-logo-preview" />
+                    <input type="hidden" name="logo" value={editing.settings.logo || ""} />
+                    <input type="file" aria-label="Upload tournament profile picture" accept="image/jpeg,image/png,image/webp" disabled={busy || editing.settings.archived} onChange={async e => {
+                      const file = e.target.files?.[0]; if (!file) return; setBusy(true); setError("");
+                      try { const image = await originalImage(file); const d = await request('/api/tournaments/' + editing.id + '/logo', { method: 'POST', body: JSON.stringify({ image }) }); setEditing({ ...editing, settings: { ...editing.settings, logo: d.url } }); note('Logo uploaded. Save settings to apply.'); }
+                      catch (e: any) { setError(e.message); } finally { setBusy(false); }
+                    }} />
+                    {editing.settings.logo && <button className="button secondary" type="button" disabled={busy} onClick={() => setEditing({ ...editing, settings: { ...editing.settings, logo: '' } })}>Remove logo</button>}
+                    <small>Use a square JPG, PNG or WebP, up to 12 MB. Shown on registration, tournament cards and live coverage.</small>
+                  </div>
+                )}
+                {!editing && <p className="field-hint full">Create this tournament first, then open its settings to upload a profile picture and cover.</p>}
                 {editing && (
                   <label className="field full">
                     Payment QR image

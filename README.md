@@ -24,6 +24,14 @@ These are the expected URL shapes, not a claim that the new implementation is al
 
 ## Speed and image quality
 
+Tournament owners choose among **12 registration themes** in **Tournament settings**. Every option has a color swatch and an interactive registration preview; the choice is published only after **Save changes**. The themes are Midnight Stadium, Royal Sapphire, Emerald League, Sunset Strikers, Burgundy Royals, Violet Voltage, Ocean United, Graphite Club, Forest Champions, Rose Arena, Desert Legends and Arctic Eleven. All use dark backgrounds, with classic, split, centered and minimal header layouts. Existing tournaments default to Midnight Stadium until an owner chooses another theme.
+
+**Registration features → + Add Feature** lets owners and administrators show/hide tournament facts (name, date, venue, entry fee and player base price), remove or restore standard player questions, and add up to 12 custom questions or information blocks. Custom types include short/long text, number, date, dropdown and checkbox, with optional required answers. The theme preview reflects the configured features. Hidden fields are not collected. If player name is removed, the system identifies the registration by its permanent player number. If role is removed, it remains “Not specified” rather than inventing a playing role. Paid registrations still show their checkout amount and require payment confirmation. Custom answers are private to the organizer, visible in player details, and retain their original question labels if the page is later changed.
+
+**Registration page background image** uploads a full-page JPG, PNG or WebP independently of the logo and header cover. The chosen background appears on the actual registration link and in the theme preview, under a dark overlay that keeps the form readable. Upload or remove it in existing tournament settings, then save to publish. Auctioneer, Random Draw and audience player photos use compact display sizes; original uploaded images remain unchanged and available for full-size viewing.
+
+After creating a tournament, open its settings to upload a **profile picture / logo** and an optional **banner / cover**. The profile picture appears on tournament cards, the public directory, registration, the auction workspace and live coverage. In **Auction Setup**, each saved team has **Upload team logo**, replacement and removal controls. Team logos appear on auction team cards and public team/squad crests. Image removal clears the displayed association; images retain their original bytes in storage. Uploads accept JPG, PNG and WebP up to 12 MB. Only authorized tournament managers can upload or assign images; images from another tournament or of another image type cannot be assigned as logos.
+
 The dashboard reads a metadata-only database snapshot instead of waiting for sequential Apps Script responses containing every base64 photo. List views use separate preview images. Clicking a player photo opens the **original uploaded bytes**, without recompression or downscaling. The registration form sends the original image and its cropped preview separately. Original-image preservation is tested byte for byte.
 
 Photos and private payment receipts are kept in the D1 database by default, with original bytes split into small rows. No R2 subscription or payment method is required. The free database limit is 500 MB including image storage (base64 adds approximately one-third overhead); this configuration is intended for small tournaments. R2 remains optional for larger deployments. Private image URLs are signed for 30 minutes. Public results include only verified player names, roles, photos, teams and prices; contact details and receipts require tournament authorization.
@@ -85,6 +93,30 @@ Local and hosted databases are separate. Local preview data and secrets are igno
 - `npm run build` — GitHub Pages assets, auction adapter and offline shell.
 
 The earlier Sites prototype remains in the ignored local `tournament-studio/` folder. It is not used by the independent build or included in the GitHub Pages artifact.
+
+## Random Draw
+
+The last auction dashboard tab, **Random Draw**, draws from all verified, unassigned players, including players waiting for their first auction and those marked unsold. Players already assigned to teams are excluded. Click the round **Draw player** button, then **Reveal player** to show the photo and player details. Choose a team and sale price, then **Confirm sale** to save the assignment and update the team's roster and remaining budget. Prices must meet the player's base price and fit the team's remaining budget.
+
+**Skip** leaves the player’s auction status unchanged and excludes them from further draws in the current round. Once the round is complete, **Start next round** makes skipped players available again. Draws and round progress are local to the open dashboard and reset on reload; confirmed sales are saved through the existing auction API. Existing auction tabs and controls are retained.
+
+## Live audience
+
+The public live page uses a midnight navy, teal and gold theme. Team cards open individual squads; player cards show the saved sale price over the photo and link to the original image. The public feed contains completed signings and the current auction player, without the waiting-player queue. Opening a bid or revealing a Random Draw announces that player; closing the bid, skipping the draw or completing the sale removes the current-player card. Announcements expire after 20 minutes to avoid an abandoned browser leaving a player on screen. Results refresh every three seconds.
+
+Every application route is named **Auction Dashboard**, with **Vlogs by Hareesh** follow buttons and creator footers, including the organizer workspace, auctioneer tabs, public live page, player registration, tournament directory, sign-in, setup and invitation screens. Each has an Instagram follow action and a footer with Instagram, YouTube and Facebook follow/subscribe buttons. Instagram uses `@vlogs_by_hareesh`; YouTube uses `@vlogsbyhareesh`. Shared identity and destinations are configured in `dashboard/brand.json`, which is also used when generating the auction workspace. The auction workspace has a **Live audience** link when public results are enabled.
+
+The auctioneer workspace has consistent section headings, larger player photos, clearer team cards, labelled registration actions and a scrolling registration table with pinned column headings. Registration and sign-in use matching dark forms, payment panels and confirmation screens. Existing registration, verification, auction, original-photo viewing, budget and export workflows are retained.
+
+Deployment of these changes requires applying pending database migrations, including `0004_live_player.sql` and `0005_player_numbers.sql`, with `npm run db:remote` before deploying the API and frontend. The local preview migration has been applied; production has not been changed.
+
+## Player numbers and roles
+
+Players receive a permanent tournament-specific auction number (`P-001`, `P-002`, …), independently of their phone and CricHeroes numbers. Existing registrations receive numbers in registration order. Numbers are allocated transactionally and are never reused after deletion. Auction cards, Random Draw, bidding details and public squad cards show player numbers, names, roles and availability.
+
+Registration has a separate optional **Town / village** field for public player cards. The private address is never used as a public location. Organizers can add or correct a player's town from the auction player card; existing players without one show “Location not provided”. Phone numbers stay in private organizer registration records rather than auction cards or public results.
+
+The live audience page has a role sidebar for Batsman, Bowler, All-Rounder and Wicket Keeper, with signed-player counts. Team squads are grouped by role, and selecting a role filters the visible signings. The waiting-player queue stays private.
 
 ## CricHeroes player statistics
 

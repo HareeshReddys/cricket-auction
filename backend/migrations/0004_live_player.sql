@@ -1,0 +1,2 @@
+ALTER TABLE auctions ADD COLUMN active_player TEXT;
+ALTER TABLE auctions ADD COLUMN active_until INTEGER NOT NULL DEFAULT 0;

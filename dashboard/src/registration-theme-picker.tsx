@@ -1,0 +1,16 @@
+import { useState } from 'react';
+import { Check, Trophy } from 'lucide-react';
+import { registrationTheme, registrationThemes } from '../../backend/src/registration-themes';
+import { registrationStyle } from './registration-style';
+import { registrationBuiltIns, defaultRegistrationDisplay, type RegistrationConfiguration } from '../../backend/src/registration-fields';
+import { imageSrc } from './entity-logo';
+export default function RegistrationThemePicker({ initialId, tournamentName, configuration, background }: { initialId?: string; tournamentName: string; configuration?: Partial<RegistrationConfiguration>; background?: string }) {
+  const [selected, setSelected] = useState(registrationTheme(initialId).id);
+  const theme = registrationTheme(selected);
+  const display = { ...defaultRegistrationDisplay, ...configuration?.registrationDisplay };
+  const previewStyle = { ...registrationStyle(selected), ...(background ? { backgroundImage: `linear-gradient(${theme.bg}c9,${theme.bg}e6),url("${imageSrc(background)}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : {}) };
+  return <fieldset className="registration-theme-picker full"><legend>Make your registration page yours.</legend><p>Choose one of 12 themes. Preview below, then save tournament settings to publish your choice.</p><input type="hidden" name="registrationTheme" value={selected} />
+    <div className="registration-theme-grid">{registrationThemes.map(option => <button type="button" className={'registration-theme-option' + (selected === option.id ? ' selected' : '')} aria-pressed={selected === option.id} onClick={() => setSelected(option.id)} key={option.id} style={registrationStyle(option.id)}><span className="theme-swatch" data-layout={option.layout}><i /><i /><i /><b>{selected === option.id ? <Check size={16} /> : <Trophy size={16} />}</b></span><strong>{option.name}</strong><small>{option.mood}</small></button>)}</div>
+    <section className="registration-theme-preview" style={previewStyle} data-layout={theme.layout} aria-label={'Registration theme preview: ' + theme.name}><div className="theme-preview-hero"><span>YOUR NEXT INNINGS STARTS HERE</span>{display.tournamentName && <h3>{tournamentName || 'Your tournament'}</h3>}<p>Player registration · {theme.name}</p><div className="theme-preview-facts">{display.date && <span>Tournament date</span>}{display.venue && <span>Venue</span>}{display.fee && <span>Entry fee</span>}{display.basePrice && <span>Player base price</span>}</div></div><div className="theme-preview-fields">{registrationBuiltIns.filter(field => !configuration?.hiddenRegistrationFields?.includes(field.id)).slice(0, 6).map(field => <div key={field.id}><span>{field.label}</span><i>{field.id === 'photo' ? 'Upload player photo' : 'Enter ' + field.label.toLowerCase()}</i></div>)}{configuration?.registrationFields?.map(field => <div className={'theme-preview-extra ' + (field.type === 'info' ? 'full' : '')} key={field.id}><span>{field.label}{field.required ? ' *' : ''}</span><i>{field.type === 'info' ? field.content || 'Your information block' : field.type === 'select' ? field.options.filter(Boolean).join(' / ') : field.type === 'checkbox' ? '☐ Confirm your answer' : 'Player’s answer'}</i></div>)}<b>Register for the tournament →</b></div></section>
+  </fieldset>;
+}

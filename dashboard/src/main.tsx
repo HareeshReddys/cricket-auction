@@ -7,6 +7,7 @@ import Directory from "./register-directory";
 import Login from "./login";
 import { API } from "./client";
 import "./styles.css";
+import "./theme.css";
 function App() {
   const [hash, setHash] = useState(location.hash.slice(1) || "/");
   useEffect(() => {
