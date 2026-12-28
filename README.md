@@ -108,7 +108,7 @@ Every application route is named **Auction Dashboard**, with **Vlogs by Hareesh*
 
 The auctioneer workspace has consistent section headings, larger player photos, clearer team cards, labelled registration actions and a scrolling registration table with pinned column headings. Registration and sign-in use matching dark forms, payment panels and confirmation screens. Existing registration, verification, auction, original-photo viewing, budget and export workflows are retained.
 
-Deployment of these changes requires applying pending database migrations, including `0004_live_player.sql` and `0005_player_numbers.sql`, with `npm run db:remote` before deploying the API and frontend. The local preview migration has been applied; production has not been changed.
+Deployment of these changes requires applying pending database migrations, including `0004_live_player.sql` and `0005_player_numbers.sql`, with `npm run db:remote` before deploying the API and frontend. Local and production databases are separate; apply the migration command in each environment you deploy.
 
 ## Player numbers and roles
 
