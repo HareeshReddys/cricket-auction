@@ -241,8 +241,27 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
     }
     const t = await tournament(parts[1]);
     const id = t.id;
-    if (parts[2] && !["register", "live"].includes(parts[2]))
+    if (parts[2] && !["register", "live", "player-card"].includes(parts[2]))
       await requireTournament(ctx, id);
+    if (parts[2] === "card-access" && method === "POST") {
+      const b = await body(), regId = text(b.regId, 80, true);
+      const row = await db().prepare("SELECT data FROM players WHERE id=? AND tournament_id=?").bind(regId,id).first<any>();
+      if (!row) throw new AppError("Player not found.",404);
+      const p = JSON.parse(row.data);
+      if (!p.CardToken) {
+        await db().prepare("UPDATE players SET data=json_set(data,'$.CardToken',?) WHERE id=? AND tournament_id=? AND json_extract(data,'$.CardToken') IS NULL").bind(crypto.randomUUID(),regId,id).run();
+      }
+      const saved = await db().prepare("SELECT json_extract(data,'$.CardToken') AS token FROM players WHERE id=? AND tournament_id=?").bind(regId,id).first<any>();
+      return json({ token: saved.token });
+    }
+    if (parts[2] === "player-card" && method === "POST") {
+      const b = await body();
+      const token = text(b.token, 80, true), regId = text(b.regId, 80, true);
+      const row = await db().prepare("SELECT data,player_number FROM players WHERE id=? AND tournament_id=? AND json_extract(data,'$.CardToken')=?").bind(regId,id,token).first<any>();
+      if (!row) throw new AppError("Player card link is invalid or no longer available.",404);
+      const p = JSON.parse(row.data);
+      return json({ tournament: t.name, player: { regId, name:p.Name, playerNumber:'P-'+String(row.player_number).padStart(3,'0'), role:p.PlayerType, hometown:p.From || '', status:p.Status, reason:p.Status==='Rejected' ? p.RejectionReason || '' : '', photo:await assetUrl(req,ctx,p.PhotoURL), checkedAt:new Date().toISOString() }, whatsappGroup: p.Status==='Verified' ? t.settings.whatsappGroup || '' : '', hasWhatsAppGroup:!!t.settings.whatsappGroup });
+    }
     if (parts[2] === "player-profile" && method === "POST") {
       if (t.settings.archived) throw new AppError("Archived tournament is read only.", 403);
       const b = await body();
@@ -310,6 +329,8 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
             ...t,
             settings: {
               ...t.settings,
+              whatsappGroup: (await canManage(ctx,id)) ? t.settings.whatsappGroup || "" : "",
+              hasWhatsAppGroup: !!t.settings.whatsappGroup,
               qr: t.settings.qr ? new URL(t.settings.qr, req.url).href : "",
               banner: t.settings.banner
                 ? new URL(t.settings.banner, req.url).href
@@ -457,6 +478,7 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
         if (pay) uploaded.push(pay.split("/").pop()!);
         const regId = "REG-" + crypto.randomUUID().slice(0, 13).toUpperCase();
         const p = {
+          CardToken: crypto.randomUUID(),
           RegID: regId,
           Name: name,
           Phone: phone,
@@ -489,7 +511,7 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
             .bind(id),
         ]);
         const saved = await db().prepare("SELECT player_number FROM players WHERE id=? AND tournament_id=?").bind(regId, id).first<any>();
-        return json({ success: true, regId, playerNumber: "P-" + String(saved.player_number).padStart(3, "0") }, 201);
+        return json({ success: true, regId, cardToken:p.CardToken, playerNumber: "P-" + String(saved.player_number).padStart(3, "0") }, 201);
       } catch (e) {
         await Promise.all(uploaded.map((k) => storage.delete(k)));
         if (String(e).includes("UNIQUE"))

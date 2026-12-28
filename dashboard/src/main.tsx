@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import Studio from "./studio";
 import Registration from "./registration";
 import Live from "./results";
+import PlayerCard from "./player-card";
+import WhatsAppDemo from "./whatsapp-demo";
 import Directory from "./register-directory";
 import Login from "./login";
 import { API } from "./client";
@@ -17,6 +19,8 @@ function App() {
   }, []);
   const url = new URL(hash, "https://app.local"),
     parts = url.pathname.split("/").filter(Boolean);
+  if (parts[0] === 'whatsapp-demo') return <WhatsAppDemo initialGroup={url.searchParams.get('group') || ''}/>;
+  if (parts[0] === 'player-card' && parts[1] && parts[2]) return <PlayerCard id={parts[1]} regId={parts[2]} token={url.searchParams.get('token') || ''}/>;
   if (parts[0] === "register" && parts[1])
     return <Registration id={parts[1]} />;
   if (parts[0] === "live" && parts[1]) return <Live id={parts[1]} />;

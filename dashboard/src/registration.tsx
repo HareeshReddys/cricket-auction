@@ -22,6 +22,7 @@ export default function Registration({ id }: { id: string }) {
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [regId, setRegId] = useState(""),
+    [cardToken, setCardToken] = useState(""),
     [playerNumber, setPlayerNumber] = useState(""),
     [photo, setPhoto] = useState(""),
     [pay, setPay] = useState("");
@@ -103,6 +104,7 @@ export default function Registration({ id }: { id: string }) {
         body: f,
       });
       setRegId(d.regId);
+      setCardToken(d.cardToken || "");
       setPlayerNumber(d.playerNumber || "");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e: any) {
@@ -163,6 +165,9 @@ export default function Registration({ id }: { id: string }) {
               {playerNumber && <strong>Player {playerNumber}</strong>}
               <p>Registration ID: {regId}</p>
               <p>Registration status: Pending verification</p>
+              {cardToken && <a className="button primary" href={route('/player-card/'+id+'/'+regId+'?token='+encodeURIComponent(cardToken))}>View & download your player card →</a>}
+              {s.hasWhatsAppGroup && <p>Once verified, you’ll receive access to the tournament WhatsApp group invitation on your player card page.</p>}
+              <small>Keep your player card link private. Reopen it to check verification and organizer comments.</small>
             </section>
           ) : !s.registrationOpen ? (
             <section className="success panel">

@@ -706,3 +706,36 @@ test('registration background images are owned uploads, saved in settings and ex
   await call(root, { name: t.name, version: snap.tournament.version, settings: { ...snap.tournament.settings, registrationBackground: '' } }, admin.token, 'PATCH');
   assert.equal((await call(root)).tournament.settings.registrationBackground, '');
 });
+
+test('private player cards track verification and expose group invitations only after approval', async () => {
+  const { call, admin, sqlite } = await fixture();
+  const group='https://chat.whatsapp.com/ABCDEFGHIJKLMNOPQRSTUV';
+  const t=await call('/tournaments',{name:'Card Tournament',settings:{...settings,whatsappGroup:group}},admin.token,'POST',201);
+  const root='/tournaments/'+t.id;
+  const p=await call(root+'/register',{...registration,hometown:'Sample town',photoURL:'data:image/png;base64,'+Buffer.from(image).toString('base64')},null,'POST',201);
+  assert.match(p.cardToken,/^[a-f0-9-]{36}$/);
+  const read=()=>call(root+'/player-card',{regId:p.regId,token:p.cardToken});
+  let card=await read();
+  assert.equal(card.player.status,'Pending');assert.equal(card.whatsappGroup,'');assert.equal(card.hasWhatsAppGroup,true);
+  assert.equal(card.player.playerNumber,'P-001');assert.equal(card.player.hometown,'Sample town');assert.match(card.player.photo,/signature=/);
+  for(const key of ['Phone','Address','UTR','PayScreenshotURL','CustomAnswers','CardToken'])assert.equal(JSON.stringify(card).includes('"'+key+'"'),false);
+  const publicTournament=await call(root);
+  assert.equal(publicTournament.tournament.settings.whatsappGroup,'');
+  assert.equal((await call(root,null,admin.token)).tournament.settings.whatsappGroup,group);
+  await call(root+'/player-card',{regId:p.regId,token:'wrong'},null,'POST',404);
+  await call(root+'/player-card',{regId:'another-player',token:p.cardToken},null,'POST',404);
+  await call(root+'/card-access',{regId:p.regId},null,'POST',401);
+  await call(root+'/legacy',{action:'updateStatus',regId:p.regId,status:'Verified'},admin.token);
+  card=await read();assert.equal(card.whatsappGroup,group);assert.equal(card.player.status,'Verified');
+  await call(root+'/legacy',{action:'updateStatus',regId:p.regId,status:'Rejected',reason:'Please upload a clear photo.'},admin.token);
+  card=await read();assert.equal(card.whatsappGroup,'');assert.equal(card.player.status,'Rejected');assert.equal(card.player.reason,'Please upload a clear photo.');
+  assert.equal((await call(root+'/card-access',{regId:p.regId},admin.token)).token,p.cardToken);
+  sqlite.prepare("UPDATE players SET data=json_remove(data,'$.CardToken') WHERE id=?").run(p.regId);
+  const created=await call(root+'/card-access',{regId:p.regId},admin.token);
+  assert.match(created.token,/^[a-f0-9-]{36}$/);
+  assert.equal((await call(root+'/card-access',{regId:p.regId},admin.token)).token,created.token);
+  await call(root+'/player-card',{regId:p.regId,token:p.cardToken},null,'POST',404);
+  await call(root+'/player-card',{regId:p.regId,token:created.token});
+  const second=await call('/tournaments',{name:'Other Tournament',settings},admin.token,'POST',201);
+  await call('/tournaments/'+second.id+'/player-card',{regId:p.regId,token:created.token},null,'POST',404);
+});
