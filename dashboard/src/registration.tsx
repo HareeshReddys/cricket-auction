@@ -166,7 +166,6 @@ export default function Registration({ id }: { id: string }) {
               <p>Registration ID: {regId}</p>
               <p>Registration status: Pending verification</p>
               {cardToken && <a className="button primary" href={route('/player-card/'+id+'/'+regId+'?token='+encodeURIComponent(cardToken))}>View & download your player card →</a>}
-              {s.hasWhatsAppGroup && <p>Once verified, you’ll receive access to the tournament WhatsApp group invitation on your player card page.</p>}
               <small>Keep your player card link private. Reopen it to check verification and organizer comments.</small>
             </section>
           ) : !s.registrationOpen ? (

@@ -1,9 +1,7 @@
-import { groupInvite } from "./whatsapp.ts";
 import { registrationThemes } from "./registration-themes.ts";
 import { defaultRegistrationDisplay, registrationBuiltIns, type RegistrationConfiguration, type RegistrationExtraField } from "./registration-fields.ts";
 export const roles = ["Batsman", "Bowler", "All-Rounder", "Wicket Keeper"];
 export type Settings = RegistrationConfiguration & {
-  whatsappGroup: string;
   banner: string;
   logo: string;
   registrationTheme: string;
@@ -24,7 +22,6 @@ export type Settings = RegistrationConfiguration & {
   archived: boolean;
 };
 export const defaults: Settings = {
-  whatsappGroup: "",
   banner: "",
   logo: "",
   registrationTheme: "midnight",
@@ -70,6 +67,8 @@ export function amount(v: unknown, min = 0) {
 }
 export function settingsOf(value: any): Settings {
   const s = { ...defaults, ...value };
+  delete s.whatsappGroup;
+  delete s.hasWhatsAppGroup;
   for (const key of [
     "date",
     "venue",
@@ -79,7 +78,6 @@ export function settingsOf(value: any): Settings {
     "availability",
   ] as const)
     s[key] = text(s[key], 500);
-  try { s.whatsappGroup = groupInvite(s.whatsappGroup); } catch (e: any) { throw new AppError(e.message); }
   s.terms = text(s.terms, 6000);
   s.qr = text(s.qr, 250);
   s.banner = text(s.banner, 250);

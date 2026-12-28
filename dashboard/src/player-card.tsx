@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { request, route } from './client';
 import { BrandLogo, FollowButton } from './brand';
 import SocialFooter from './social-footer';
-export type CardData = { tournament:string; player:{regId:string;name:string;playerNumber:string;role:string;hometown:string;status:string;reason:string;photo:string;checkedAt:string}; whatsappGroup:string; hasWhatsAppGroup:boolean };
+export type CardData = { tournament:string; player:{regId:string;name:string;playerNumber:string;role:string;hometown:string;status:string;reason:string;photo:string;checkedAt:string} };
 export function PlayerCardView({ data }: { data:CardData }) {
   const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const p=data.player;
@@ -36,8 +36,7 @@ export function PlayerCardView({ data }: { data:CardData }) {
   }
   return <><article className="download-player-card"><span className="eyebrow">PLAYER REGISTRATION CARD</span><h2>{data.tournament}</h2><div className="card-portrait">{p.photo?<img src={p.photo} alt={p.name}/>:<span>{p.name.slice(0,2).toUpperCase()}</span>}</div><h1>{p.name}</h1><strong>Player {p.playerNumber}</strong><p>{p.role}{p.hometown?' · '+p.hometown:''}</p><span className={'registration-status status-'+p.status.toLowerCase()}>{p.status==='Pending'?'Pending verification':p.status}</span><small>{p.regId}</small><small>Checked {new Date(p.checkedAt).toLocaleString()}</small></article>
   {p.status==='Rejected'&&p.reason&&<div className="panel"><h3>Organizer’s comment</h3><p className="card-rejection-reason">{p.reason}</p></div>}
-  <div className="player-card-actions"><button className="button primary" onClick={download} disabled={busy}>{busy?'Preparing image…':'Download player card (PNG)'}</button>{p.status==='Verified'&&data.whatsappGroup&&<a className="button whatsapp-button" href={data.whatsappGroup} target="_blank" rel="noopener noreferrer">Join tournament WhatsApp group ↗</a>}</div>
-  {p.status==='Pending'&&data.hasWhatsAppGroup&&<p className="card-help">Once verified, you’ll receive access to the tournament WhatsApp group invitation here.</p>}
+  <div className="player-card-actions"><button className="button primary" onClick={download} disabled={busy}>{busy?'Preparing image…':'Download player card (PNG)'}</button></div>
   <p className="card-help">The downloaded card records this status at download time. Keep your card link private and reopen it for updates.</p>{error&&<p className="error" role="alert">{error}</p>}</>;
 }
 export default function PlayerCard({id,regId,token}:{id:string;regId:string;token:string}){

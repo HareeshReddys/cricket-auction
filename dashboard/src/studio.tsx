@@ -602,7 +602,6 @@ export default function Studio() {
             </div>
             <form onSubmit={save}>
               <div className="form-grid">
-                <div className="field full whatsapp-settings"><Field label="Tournament WhatsApp group invitation link" name="whatsappGroup" defaultValue={editing?.settings.whatsappGroup || ''} placeholder="https://chat.whatsapp.com/…" /><small>Verified players can join using this link. Messages open in the WhatsApp account currently signed in; you review and press Send. No Business account is needed.</small><a href={route('/whatsapp-demo')} target="_blank" rel="noopener noreferrer">Try the WhatsApp message demo ↗</a></div>
                 <RegistrationThemePicker initialId={editing?.settings.registrationTheme} tournamentName={editing?.name || "Your tournament"} configuration={registrationPreview || editing?.settings} background={editing?.settings.registrationBackground} />
                 <RegistrationFeatureBuilder initial={editing?.settings} onChange={setRegistrationPreview} />
                 {editing && <div className="field full registration-background-settings"><span>Registration page background image</span><p>Upload your own image for the whole registration page. Your theme colors keep the form readable.</p><input type="hidden" name="registrationBackground" value={editing.settings.registrationBackground || ''} /><input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Upload registration background" disabled={busy || editing.settings.archived} onChange={async e => {

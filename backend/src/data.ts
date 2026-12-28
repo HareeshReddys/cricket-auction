@@ -260,7 +260,7 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
       const row = await db().prepare("SELECT data,player_number FROM players WHERE id=? AND tournament_id=? AND json_extract(data,'$.CardToken')=?").bind(regId,id,token).first<any>();
       if (!row) throw new AppError("Player card link is invalid or no longer available.",404);
       const p = JSON.parse(row.data);
-      return json({ tournament: t.name, player: { regId, name:p.Name, playerNumber:'P-'+String(row.player_number).padStart(3,'0'), role:p.PlayerType, hometown:p.From || '', status:p.Status, reason:p.Status==='Rejected' ? p.RejectionReason || '' : '', photo:await assetUrl(req,ctx,p.PhotoURL), checkedAt:new Date().toISOString() }, whatsappGroup: p.Status==='Verified' ? t.settings.whatsappGroup || '' : '', hasWhatsAppGroup:!!t.settings.whatsappGroup });
+      return json({ tournament: t.name, player: { regId, name:p.Name, playerNumber:'P-'+String(row.player_number).padStart(3,'0'), role:p.PlayerType, hometown:p.From || '', status:p.Status, reason:p.Status==='Rejected' ? p.RejectionReason || '' : '', photo:await assetUrl(req,ctx,p.PhotoURL), checkedAt:new Date().toISOString() } });
     }
     if (parts[2] === "player-edit" && method === "POST") {
       const b = await body(), regId = text(b.regId,80,true), token = text(b.token,80,true);
@@ -362,8 +362,6 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
             ...t,
             settings: {
               ...t.settings,
-              whatsappGroup: (await canManage(ctx,id)) ? t.settings.whatsappGroup || "" : "",
-              hasWhatsAppGroup: !!t.settings.whatsappGroup,
               qr: t.settings.qr ? new URL(t.settings.qr, req.url).href : "",
               banner: t.settings.banner
                 ? new URL(t.settings.banner, req.url).href
