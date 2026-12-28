@@ -739,3 +739,32 @@ test('private player cards track verification and expose group invitations only 
   const second=await call('/tournaments',{name:'Other Tournament',settings},admin.token,'POST',201);
   await call('/tournaments/'+second.id+'/player-card',{regId:p.regId,token:created.token},null,'POST',404);
 });
+
+test('rejected players securely edit and resubmit while preserving contact identity, payment and player number',async()=>{
+ const {call,admin,sqlite}=await fixture();
+ const t=await call('/tournaments',{name:'Edit Test',settings},admin.token,'POST',201),root='/tournaments/'+t.id;
+ const p=await call(root+'/register',{...registration,photoURL:'data:image/png;base64,'+Buffer.from(image).toString('base64')},null,'POST',201);
+ const access={regId:p.regId,token:p.cardToken};
+ await call(root+'/player-edit',{...access,action:'load'},null,'POST',409);
+ await call(root+'/legacy',{action:'updateStatus',regId:p.regId,status:'Rejected',reason:'Fix town and photo'},admin.token);
+ const edit=await call(root+'/player-edit',{...access,action:'load'});
+ assert.equal(edit.player.reason,'Fix town and photo');assert.equal(edit.player.phone,registration.phone);
+ assert.equal(JSON.stringify(edit).includes('CardToken'),false);assert.equal(JSON.stringify(edit).includes('PayScreenshotURL'),false);
+ await call(root+'/player-edit',{...access,token:'wrong',action:'load'},null,'POST',404);
+ const rowBefore=JSON.parse(sqlite.prepare('SELECT data FROM players WHERE id=?').get(p.regId).data);
+ const fields={...registration,name:'Corrected Player',hometown:'Pakala',customAnswers:{},phone:'1111111111',Status:'Verified'};
+ await call(root+'/player-edit',{...access,action:'save',version:'stale',fields},null,'POST',409);
+ await call(root+'/player-edit',{...access,action:'save',version:edit.version,fields:{...fields,playerType:'invalid'}},null,'POST',400);
+ await call(root+'/player-edit',{...access,action:'save',version:edit.version,fields,photoURL:'data:image/png;base64,'+Buffer.from(image).toString('base64')});
+ const rowAfter=JSON.parse(sqlite.prepare('SELECT data FROM players WHERE id=?').get(p.regId).data);
+ assert.equal(rowAfter.Status,'Pending');assert.equal(rowAfter.Name,'Corrected Player');assert.equal(rowAfter.From,'Pakala');assert.equal(rowAfter.RejectionReason,'');
+ for(const key of ['Phone','UTR','PayScreenshotURL','CardToken','Timestamp'])assert.equal(rowAfter[key],rowBefore[key]);
+ assert.notEqual(rowAfter.PhotoURL,rowBefore.PhotoURL);assert.ok(rowAfter.ResubmittedAt);
+ assert.equal((await call(root+'/player-card',access)).player.playerNumber,p.playerNumber);
+ await call(root+'/player-edit',{...access,action:'save',version:edit.version,fields},null,'POST',409);
+ await call(root+'/legacy',{action:'updateStatus',regId:p.regId,status:'Rejected',reason:'Review again'},admin.token);
+ const fresh=await call(root+'/player-edit',{...access,action:'load'});
+ await call(root+'/player-edit',{...access,action:'save',version:edit.version,fields},null,'POST',409);
+ sqlite.prepare("UPDATE tournaments SET settings=json_set(settings,'$.archived',json('true')) WHERE id=?").run(t.id);
+ await call(root+'/player-edit',{...access,action:'save',version:fresh.version,fields},null,'POST',409);
+});

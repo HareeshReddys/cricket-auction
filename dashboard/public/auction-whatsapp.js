@@ -16,7 +16,7 @@ function updateWhatsAppPreview(id){
 }
 async function preparePlayerCard(id){
  var out=document.getElementById('ownerPlayerCardLink');if(!out)return;
- try{var d=await call(apiRoot+'/card-access',{regId:id});out.href='./#/player-card/'+encodeURIComponent(tournamentId)+'/'+encodeURIComponent(id)+'?token='+encodeURIComponent(d.token);out.hidden=false;out.textContent='Open player card & download ↗'}catch(e){notify(e.message)}
+ try{var d=await call(apiRoot+'/card-access',{regId:id});if(document.getElementById('ownerPlayerCardLink')!==out)return;out.href='./#/player-card/'+encodeURIComponent(tournamentId)+'/'+encodeURIComponent(id)+'?token='+encodeURIComponent(d.token);out.hidden=false;out.textContent='Open player card & download ↗';if(allPlayers.find(function(p){return p.RegID===id})?.Status==='Rejected'){var input=document.getElementById('ownerWhatsAppText');if(input&&!input.value.includes('Edit your player details:')){var editURL=new URL('./#/player-edit/'+encodeURIComponent(tournamentId)+'/'+encodeURIComponent(id)+'?token='+encodeURIComponent(d.token),location.href).href;input.value+='\nEdit your player details: '+editURL;updateWhatsAppPreview(id)}}}catch(e){notify(e.message)}
 }
 var viewPlayerBeforeWhatsApp=viewPlayer;
 viewPlayer=function(id){
@@ -33,7 +33,7 @@ viewPlayer=function(id){
  var card=document.createElement('button');card.className='btn btn-ghost';card.textContent='Prepare private player card link';card.onclick=function(){preparePlayerCard(id)};actions.appendChild(card);section.appendChild(actions);
  var cardLink=document.createElement('a');cardLink.id='ownerPlayerCardLink';cardLink.hidden=true;cardLink.target='_blank';cardLink.rel='noopener noreferrer';section.appendChild(cardLink);
  var demo=document.createElement('a');demo.href='./#/whatsapp-demo'+(currentTournament.settings.whatsappGroup?'?group='+encodeURIComponent(currentTournament.settings.whatsappGroup):'');demo.target='_blank';demo.rel='noopener noreferrer';demo.textContent='Try sample WhatsApp messages ↗';section.appendChild(demo);
- document.getElementById('dmBody').prepend(section);updateWhatsAppPreview(id);
+ document.getElementById('dmBody').prepend(section);updateWhatsAppPreview(id);if(p.Status==='Rejected'){link.hidden=true;preparePlayerCard(id)}
 };
 doStatus=async function(id,status,reason){
  var saved=await mutate('updateStatus',{regId:id,status:status,reason:reason||''});

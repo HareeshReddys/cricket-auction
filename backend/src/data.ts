@@ -241,7 +241,7 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
     }
     const t = await tournament(parts[1]);
     const id = t.id;
-    if (parts[2] && !["register", "live", "player-card"].includes(parts[2]))
+    if (parts[2] && !["register", "live", "player-card", "player-edit"].includes(parts[2]))
       await requireTournament(ctx, id);
     if (parts[2] === "card-access" && method === "POST") {
       const b = await body(), regId = text(b.regId, 80, true);
@@ -261,6 +261,39 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
       if (!row) throw new AppError("Player card link is invalid or no longer available.",404);
       const p = JSON.parse(row.data);
       return json({ tournament: t.name, player: { regId, name:p.Name, playerNumber:'P-'+String(row.player_number).padStart(3,'0'), role:p.PlayerType, hometown:p.From || '', status:p.Status, reason:p.Status==='Rejected' ? p.RejectionReason || '' : '', photo:await assetUrl(req,ctx,p.PhotoURL), checkedAt:new Date().toISOString() }, whatsappGroup: p.Status==='Verified' ? t.settings.whatsappGroup || '' : '', hasWhatsAppGroup:!!t.settings.whatsappGroup });
+    }
+    if (parts[2] === "player-edit" && method === "POST") {
+      const b = await body(), regId = text(b.regId,80,true), token = text(b.token,80,true);
+      const row = await db().prepare("SELECT data FROM players WHERE id=? AND tournament_id=? AND json_extract(data,'$.CardToken')=?").bind(regId,id,token).first<any>();
+      if (!row) throw new AppError("Player edit link is invalid or no longer available.",404);
+      const p = JSON.parse(row.data);
+      if (t.settings.archived || p.Status !== 'Rejected') throw new AppError("Only rejected registrations can be edited and resubmitted. Contact the organizer.",409);
+      const editVersion=JSON.stringify([p.EditRevision || '',p.Name,p.From,p.Address,p.PlayerType,p.Availability,p.CustomAnswers,p.PhotoURL,p.CricHeroesProfileURL,p.CricHeroesNum,p.AltPhone]);
+      if (b.action === 'load') return json({ tournament:t.name, player:{name:p.Name,phone:p.Phone,altPhone:p.AltPhone || '',cricHeroesNum:p.CricHeroesNum || '',cricHeroesProfileURL:p.CricHeroesProfileURL || '',address:p.Address || '',hometown:p.From || '',playerType:p.PlayerType,availability:p.Availability || '',customAnswers:p.CustomAnswers || {},photo:await assetUrl(req,ctx,p.PhotoURL),reason:p.RejectionReason || ''}, fields:t.settings.registrationFields || [], hiddenFields:t.settings.hiddenRegistrationFields || [], version:editVersion });
+      if (b.action !== 'save') throw new AppError("Choose a valid edit action.");
+      // Compare the editable revision while keeping access tokens and payment details private.
+      const expected = editVersion;
+      if (b.version !== expected) throw new AppError("Your registration changed. Reload the edit page before saving.",409);
+      const f = b.fields || {}, enabled=(key:string)=>registrationFieldEnabled(t.settings,key);
+      const next = { ...p, Name:enabled('name')?text(f.name,100,true):p.Name, AltPhone:enabled('altPhone')?text(f.altPhone,10):p.AltPhone,
+        CricHeroesNum:enabled('cricHeroesNum')?text(f.cricHeroesNum,80,true):p.CricHeroesNum,
+        CricHeroesProfileURL:enabled('cricHeroesProfileURL')?cricHeroesProfile(f.cricHeroesProfileURL):p.CricHeroesProfileURL,
+        Address:enabled('address')?text(f.address,1000,true):p.Address, From:enabled('hometown')?text(f.hometown,100):p.From,
+        PlayerType:enabled('playerType')?text(f.playerType,50,true):p.PlayerType, Availability:enabled('availability')?text(f.availability,200,true):p.Availability,
+        CustomAnswers:{...p.CustomAnswers,...registrationAnswers(t.settings.registrationFields || [],f.customAnswers)},
+        CustomFields:[...(p.CustomFields || []).filter((old:any)=>!(t.settings.registrationFields || []).some((field:any)=>field.id===old.id)),...(t.settings.registrationFields || []).filter((field:any)=>field.type!=='info').map((field:any)=>({id:field.id,label:field.label}))],
+        EditRevision:crypto.randomUUID(), Status:'Pending', RejectionReason:'', ResubmittedAt:new Date().toISOString() };
+      if ((next.AltPhone && !/^\d{10}$/.test(next.AltPhone)) || (enabled('playerType')&&!roles.includes(next.PlayerType))) throw new AppError("Enter a valid alternate phone and player role.");
+      let uploaded='';
+      try {
+        if (b.photoURL && enabled('photo')) { uploaded=await image(b.photoURL,'photo',id);next.PhotoURL=uploaded;next.PhotoThumbURL=uploaded; }
+        const result=await db().batch([
+          db().prepare("UPDATE players SET data=? WHERE id=? AND tournament_id=? AND data=? AND EXISTS(SELECT 1 FROM tournaments WHERE id=? AND COALESCE(json_extract(settings,'$.archived'),0)!=1)").bind(JSON.stringify(next),regId,id,row.data,id),
+          db().prepare("UPDATE tournaments SET version=version+1 WHERE id=?").bind(id),
+        ]);
+        if (!result[0].meta.changes) throw new AppError("Registration changed. Reload before resubmitting.",409);
+      } catch(e) { if(uploaded)await storage.delete(uploaded.split('/').pop()!);throw e; }
+      return json({success:true,status:'Pending'});
     }
     if (parts[2] === "player-profile" && method === "POST") {
       if (t.settings.archived) throw new AppError("Archived tournament is read only.", 403);
@@ -598,6 +631,7 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
             !["Pending", "Verified", "Rejected", "Cancelled"].includes(b.status)
           )
             throw new AppError("Invalid registration status.");
+          p.EditRevision = crypto.randomUUID();
           p.Status = b.status;
           p.RejectionReason = text(b.reason, 1000);
           p.VerifiedBy = ctx.user?.email;
