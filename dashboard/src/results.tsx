@@ -55,7 +55,7 @@ export default function Live({ id }: { id: string }) {
             <section className="spectator-stats" aria-label="Auction summary"><div><Users size={20} /><span><strong>{data.teams.length.toString().padStart(2, "0")}</strong><small>Competing teams</small></span></div><div><Trophy size={20} /><span><strong>{data.players.length.toString().padStart(2, "0")}</strong><small>Players signed</small></span></div><div><Wallet size={20} /><span><strong>{money(totalSpent)}</strong><small>Total auction spend</small></span></div></section>
             <section className={"on-block" + (data.currentPlayer ? " is-active" : "")} aria-label="Current auction player" aria-live="polite">
               <div className="on-block-label"><Radio size={18} /><span>{data.currentPlayer ? "ON THE BLOCK" : "FROM THE AUCTION FLOOR"}</span></div>
-              {data.currentPlayer ? <div className="on-block-content"><PlayerPhoto p={data.currentPlayer} /><div><span className="spectator-kicker">BIDDING NOW</span><h2>{data.currentPlayer.name}</h2><PlayerDetails p={data.currentPlayer} /><p>{data.currentPlayer.role}</p></div><div className="on-block-price"><small>Base price</small><strong>{money(data.currentPlayer.basePrice)}</strong><span>Team assignment follows the winning bid</span></div></div> : <div className="on-block-idle"><h2>The next big moment is coming.</h2><p>The current player appears here when the organizer opens a bid or reveals a draw.</p></div>}
+              {data.currentPlayer ? <div className="on-block-content"><PlayerPhoto p={data.currentPlayer} /><div><span className="spectator-kicker">BIDDING NOW</span><h2>{data.currentPlayer.name}</h2></div><div className="on-block-price"><small>Base price</small><strong>{money(data.currentPlayer.basePrice)}</strong><span>Team assignment follows the winning bid</span></div></div> : <div className="on-block-idle"><h2>The next big moment is coming.</h2><p>The current player appears here when the organizer opens a bid or reveals a draw.</p></div>}
             </section>
             <div className="live-roster-layout">
               <aside className="role-sidebar" aria-label="Filter signed players by role">
@@ -82,13 +82,9 @@ export default function Live({ id }: { id: string }) {
 function initials(name: string) { return name.split(/\s+/).filter(Boolean).slice(0, 2).map(s => s[0]).join("").toUpperCase(); }
 function PlayerPhoto({ p }: { p: Player }) {
   const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [p.photo]);
-  return p.photo && !failed ? <a className="spectator-photo" href={p.originalPhoto || p.photo} target="_blank" rel="noopener noreferrer" aria-label={`Open original photo of ${p.name}`}><img src={p.photo} alt={p.name} loading="lazy" onError={() => setFailed(true)} /></a> : <div className="spectator-photo photo-fallback" aria-label={`No photo for ${p.name}`}>{initials(p.name)}</div>;
+  useEffect(() => setFailed(false), [p.photo, p.originalPhoto]);
+  return p.photo && !failed ? <a className="spectator-photo" href={p.originalPhoto || p.photo} target="_blank" rel="noopener noreferrer" aria-label={`Open original photo of ${p.name}`}><img src={p.originalPhoto || p.photo} alt={p.name} loading="lazy" onError={() => setFailed(true)} /></a> : <div className="spectator-photo photo-fallback" aria-label={`No photo for ${p.name}`}>{initials(p.name)}</div>;
 }
 function SoldPlayer({ p }: { p: Player }) {
-  return <article className="squad-player"><div className="squad-photo-wrap"><PlayerPhoto p={p} /><div className="sold-price-tag"><span>SOLD FOR</span><strong>{money(p.soldPrice)}</strong></div></div><div className="squad-player-info"><span className="signed-label">SIGNED</span><h3>{p.name}</h3><PlayerDetails p={p} /><p>{p.role}</p></div></article>;
-}
-
-function PlayerDetails({ p }: { p: Player }) {
-  return <div className="public-player-details"><span className="public-player-number">Player {p.playerNumber || "number pending"}</span><span><MapPin size={12} />From: {p.hometown || "Location not provided"}</span>{p.availability && <span className="public-player-availability">{p.availability}</span>}</div>;
+  return <article className="squad-player"><div className="squad-photo-wrap"><PlayerPhoto p={p} /><div className="sold-price-tag"><span>SOLD FOR</span><strong>{money(p.soldPrice)}</strong></div></div><div className="squad-player-info"><h3>{p.name}</h3></div></article>;
 }

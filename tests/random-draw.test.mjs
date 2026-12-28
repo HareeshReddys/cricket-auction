@@ -27,6 +27,7 @@ function fixture() {
     fmt: n => '₹' + n, isPhotoURL: s => !!s, previewURL: s => s,
     updateAll() {}, goPage() {}, showSoldCelebration(...args) { calls.push(args); },
     announcedPlayerId: null, publishLivePlayer() {},
+    registrationDetailsMarkup() { return ''; },
     playerIdentityMarkup() { return '<div>Player P-001 · From: Hyderabad</div>'; },
     Math: { random: () => 0, floor: Math.floor },
   });

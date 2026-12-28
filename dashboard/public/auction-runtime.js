@@ -158,3 +158,25 @@ async function uploadTeamLogo(teamId,file){
   await saveTeamLogo(teamId,uploaded.url);
  }catch(e){failure(e)}finally{mutationPending=false;document.getElementById('saveBlocker').hidden=true}
 }
+
+// Organizer-only registration details; never included in the audience cards.
+function registrationDetailsMarkup(id){
+ var p=allPlayers.find(function(p){return p.RegID===id});if(!p)return '';
+ var rows=[['Address',p.Address]];
+ (p.CustomFields||[]).forEach(function(field){if(field.type==='info')return;var value=p.CustomAnswers?.[field.id];rows.push([field.label,typeof value==='boolean'?(value?'Yes':'No'):value])});
+ return '<dl class="auction-registration-details">'+rows.filter(function(row){return row[1]!=null&&row[1]!==''}).map(function(row){return '<div><dt>'+esc(row[0])+'</dt><dd>'+esc(row[1])+'</dd></div>'}).join('')+'</dl>';
+}
+var openBidWithProfile=openBid;
+openBid=function(id){
+ openBidWithProfile(id);if(!bidPlayer)return;
+ var portrait=document.querySelector('#bidPhotoWrap img');if(portrait&&isPhotoURL(bidPlayer.photo))portrait.src=bidPlayer.photo;
+ var profile=document.querySelector('#bidModal .bpc');
+ if(!profile.querySelector('.bid-player-details')){
+  var details=document.createElement('div');details.className='bid-player-details';
+  Array.from(profile.children).forEach(function(child){if(child.id!=='bidPhotoWrap')details.appendChild(child)});
+  profile.appendChild(details);
+ }
+ var extra=document.getElementById('bidRegistrationDetails');
+ if(!extra){extra=document.createElement('div');extra.id='bidRegistrationDetails';profile.querySelector('.bid-player-details').appendChild(extra)}
+ extra.innerHTML=registrationDetailsMarkup(id);
+};

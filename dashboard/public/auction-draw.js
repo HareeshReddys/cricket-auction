@@ -106,11 +106,11 @@ function renderRandomDraw() {
   } else if (!randomDraw.revealed) {
     html += '<section class="draw-stage"><div class="draw-mystery" aria-hidden="true">?</div><h2>Your player is ready</h2><p>One player has been randomly selected. Reveal their identity to continue.</p><button class="btn btn-gold" onclick="revealDrawPlayer()"' + disabled + '>Reveal player</button><button class="btn btn-ghost" onclick="skipDrawPlayer()"' + disabled + '>Skip this draw</button></section>';
   } else {
-    html += '<section class="draw-result"><div class="draw-player">';
-    if (isPhotoURL(p.photo)) html += '<img class="draw-photo" src="' + esc(previewURL(p.photo)) + '" alt="' + esc(p.name) + '"/>';
+    html += '<section class="draw-result"><div class="draw-profile"><div class="draw-player">';
+    if (isPhotoURL(p.photo)) html += '<img class="draw-photo" src="' + esc(p.photo) + '" alt="' + esc(p.name) + '"/>';
     else html += '<div class="draw-photo draw-placeholder" aria-label="No player photo">🏏</div>';
-    html += '<h2>' + esc(p.name) + '</h2>' + playerIdentityMarkup(p.id, true) + '<p>' + esc(p.role) + '</p><p>Base price <strong>' + fmt(p.basePrice) + '</strong></p>'
-      + (p.availability ? '<p>' + esc(p.availability) + '</p>' : '') + '</div><div class="draw-sale"><h2>Pick up this player</h2><p>The player joins the selected team after the sale is saved.</p><label for="drawTeam">Team</label><select class="inp" id="drawTeam" onchange="randomDraw.team=this.value;renderRandomDraw()"' + disabled + '><option value="">Choose a team</option>';
+    html += '</div><div class="draw-player-details"><h2>' + esc(p.name) + '</h2>' + playerIdentityMarkup(p.id, true) + '<p>' + esc(p.role) + '</p><p>Base price <strong>' + fmt(p.basePrice) + '</strong></p>'
+      + (p.availability ? '<p>' + esc(p.availability) + '</p>' : '') + registrationDetailsMarkup(p.id) + '</div></div><div class="draw-sale"><h2>Pick up this player</h2><p>The player joins the selected team after the sale is saved.</p><label for="drawTeam">Team</label><select class="inp" id="drawTeam" onchange="randomDraw.team=this.value;renderRandomDraw()"' + disabled + '><option value="">Choose a team</option>';
     teams.forEach(function(t) {
       html += '<option value="' + esc(t.id) + '"' + (t.id === randomDraw.team ? ' selected' : '') + (t.budget < p.basePrice ? ' disabled' : '') + '>' + esc(t.name) + ' · ' + fmt(t.budget) + ' left' + (t.budget < p.basePrice ? ' (low budget)' : '') + '</option>';
     });
