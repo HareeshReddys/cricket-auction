@@ -46,9 +46,10 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
       },
     });
   }
+  const liveExpression = "CASE WHEN COALESCE(json_extract(t.settings,'$.archived'),0)=0 AND json_extract(t.settings,'$.liveEnabled')=1 AND a.active_until>? AND EXISTS(SELECT 1 FROM players live_p WHERE live_p.id=a.active_player AND live_p.tournament_id=t.id AND json_extract(live_p.data,'$.Status')='Verified') AND NOT EXISTS(SELECT 1 FROM json_each(a.state) live_s WHERE json_extract(live_s.value,'$.id')=a.active_player AND json_extract(live_s.value,'$.status')='sold') THEN 1 ELSE 0 END";
   async function tournament(id: string) {
     const t = await db()
-      .prepare("SELECT * FROM tournaments WHERE id=?")
+      .prepare("SELECT * FROM tournaments WHERE id=? AND deleted_at IS NULL")
       .bind(id)
       .first<any>();
     if (!t) throw new AppError("Tournament not found.", 404);
@@ -168,6 +169,7 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
     if (parts[0] === "assets" && method === "GET") {
       const file = await storage.get(parts[1]);
       if (!file) throw new AppError("Image not found.", 404);
+      if (file.customMetadata?.tid) await tournament(file.customMetadata.tid);
       let cache = "private, max-age=86400";
       if (!(await canManage(ctx, file.customMetadata?.tid || ""))) {
         if (await assetAllowed(req, ctx, parts[1]))
@@ -203,28 +205,26 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
       });
     }
     if (["open-tournaments", "public-tournaments"].includes(parts[0]) && method === "GET") {
-      const rows = await db()
-        .prepare(
-          parts[0] === 'public-tournaments'
-            ? "SELECT id,name,settings FROM tournaments WHERE (json_extract(settings,'$.registrationOpen')=1 OR json_extract(settings,'$.liveEnabled')=1) AND json_extract(settings,'$.archived')=0 ORDER BY created_at DESC"
-            : "SELECT id,name,settings FROM tournaments WHERE json_extract(settings,'$.registrationOpen')=1 AND json_extract(settings,'$.archived')=0 ORDER BY created_at DESC",
-        )
-        .all<any>();
-      return json({
-        tournaments: rows.results.map((t) => {
-          const s = JSON.parse(t.settings);
-          return {
-            id: t.id,
-            name: t.name,
-            date: s.date,
-            venue: s.venue,
-            fee: s.fee,
-            registrationOpen: !!s.registrationOpen,
-            liveEnabled: !!s.liveEnabled,
-            logo: s.logo ? new URL(s.logo, req.url).href : "",
-          };
-        }),
-      });
+      const condition = parts[0] === 'public-tournaments'
+        ? "(json_extract(t.settings,'$.liveEnabled')=1 OR (json_extract(t.settings,'$.registrationOpen')=1 AND COALESCE(json_extract(t.settings,'$.archived'),0)=0))"
+        : "json_extract(t.settings,'$.registrationOpen')=1 AND COALESCE(json_extract(t.settings,'$.archived'),0)=0";
+      const rows=await db().prepare("SELECT t.id,t.name,t.settings,"+liveExpression+" AS is_auction_live FROM tournaments t LEFT JOIN auctions a ON a.tournament_id=t.id WHERE t.deleted_at IS NULL AND "+condition+" ORDER BY is_auction_live DESC,COALESCE(json_extract(t.settings,'$.archived'),0),t.created_at DESC").bind(Date.now()).all<any>();
+      return json({tournaments:rows.results.map(t=>{
+        const s=JSON.parse(t.settings);
+        return {id:t.id,name:t.name,date:s.date,venue:s.venue,fee:s.fee,archived:!!s.archived,isAuctionLive:!!t.is_auction_live,registrationOpen:!s.archived&&!!s.registrationOpen,liveEnabled:!!s.liveEnabled,logo:s.logo?new URL(s.logo,req.url).href:''};
+      })});
+    }
+    if(parts[0]==='tournament-trash' && method==='GET'){
+      requireAdmin(ctx);
+      const rows=await db().prepare("SELECT t.*, (SELECT COUNT(*) FROM players p WHERE p.tournament_id=t.id) AS total FROM tournaments t WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC").all<any>();
+      return json({tournaments:rows.results.map(t=>({...t,settings:JSON.parse(t.settings),deletedAt:t.deleted_at,isAuctionLive:false,pending:0}))});
+    }
+    if(parts[0]==='tournaments' && parts[2]==='restore' && method==='POST'){
+      requireAdmin(ctx);
+      const b=await body();
+      const result=await db().prepare("UPDATE tournaments SET deleted_at=NULL,settings=json_set(settings,'$.archived',json('true'),'$.registrationOpen',json('false')),version=version+1 WHERE id=? AND deleted_at IS NOT NULL AND version=?").bind(parts[1],amount(b.version)).run();
+      if(!result.meta.changes)throw new AppError('Tournament changed or is not in Trash. Refresh and try again.',409);
+      return json({success:true});
     }
     if (parts[0] !== "tournaments") throw new AppError("Not found.", 404);
     if (parts.length === 1) {
@@ -232,14 +232,15 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
       if (method === "GET") {
         const rows = await db()
           .prepare(
-            "SELECT t.*, (SELECT COUNT(*) FROM players p WHERE p.tournament_id=t.id) AS total, (SELECT COUNT(*) FROM players p WHERE p.tournament_id=t.id AND json_extract(p.data,'$.Status')='Pending') AS pending FROM tournaments t WHERE (?=1 OR EXISTS (SELECT 1 FROM memberships m WHERE m.tournament_id=t.id AND m.user_id=?)) ORDER BY t.created_at DESC",
+            "SELECT t.*, "+liveExpression+" AS is_auction_live, (SELECT COUNT(*) FROM players p WHERE p.tournament_id=t.id) AS total, (SELECT COUNT(*) FROM players p WHERE p.tournament_id=t.id AND json_extract(p.data,'$.Status')='Pending') AS pending FROM tournaments t LEFT JOIN auctions a ON a.tournament_id=t.id WHERE t.deleted_at IS NULL AND (?=1 OR EXISTS (SELECT 1 FROM memberships m WHERE m.tournament_id=t.id AND m.user_id=?)) ORDER BY is_auction_live DESC,t.created_at DESC",
           )
-          .bind(ctx.user?.role === "admin" ? 1 : 0, ctx.user?.id || "")
+          .bind(Date.now(),ctx.user?.role === "admin" ? 1 : 0, ctx.user?.id || "")
           .all<any>();
         return json({
           tournaments: rows.results.map((t) => ({
             ...t,
             settings: JSON.parse(t.settings),
+            isAuctionLive: !!t.is_auction_live,
           })),
         });
       }
@@ -399,6 +400,19 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
           },
         });
       await requireTournament(ctx, id);
+      if(method==='DELETE'){
+        requireAdmin(ctx);
+        const b=await body();
+        if(!t.settings.archived)throw new AppError('Archive this tournament before deleting it.',409);
+        if(text(b.confirmName,100,true)!==t.name)throw new AppError('Type the tournament name exactly to confirm deletion.');
+        const result=await db().batch([
+          db().prepare("UPDATE tournaments SET deleted_at=?,version=version+1 WHERE id=? AND version=? AND deleted_at IS NULL AND json_extract(settings,'$.archived')=1").bind(new Date().toISOString(),id,amount(b.version)),
+          db().prepare("UPDATE auctions SET active_player=NULL,active_until=0 WHERE tournament_id=? AND EXISTS(SELECT 1 FROM tournaments WHERE id=? AND deleted_at IS NOT NULL)").bind(id,id),
+          db().prepare("UPDATE sheet_sync SET status='paused' WHERE tournament_id=? AND EXISTS(SELECT 1 FROM tournaments WHERE id=? AND deleted_at IS NOT NULL)").bind(id,id),
+        ]);
+        if(!result[0].meta.changes)throw new AppError('Tournament changed. Refresh before deleting it.',409);
+        return json({success:true});
+      }
       if (method === "PATCH") {
         const b = (await req.json()) as any;
         const settings = settingsOf(b.settings),
@@ -406,13 +420,11 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
         await ownedImage(settings.logo, id, "logo");
         await ownedImage(settings.banner, id, "banner");
         await ownedImage(settings.registrationBackground, id, "background");
-        const r = await db()
-          .prepare(
-            "UPDATE tournaments SET name=?,settings=?,version=version+1 WHERE id=? AND version=?",
-          )
-          .bind(name, JSON.stringify(settings), id, amount(b.version))
-          .run();
-        if (!r.meta.changes)
+        const changes=await db().batch([
+          db().prepare("UPDATE tournaments SET name=?,settings=?,version=version+1 WHERE id=? AND version=? AND deleted_at IS NULL").bind(name,JSON.stringify(settings),id,amount(b.version)),
+          db().prepare("UPDATE auctions SET active_player=NULL,active_until=0 WHERE tournament_id=? AND EXISTS(SELECT 1 FROM tournaments WHERE id=? AND (json_extract(settings,'$.archived')=1 OR json_extract(settings,'$.liveEnabled')!=1))").bind(id,id),
+        ]);
+        if (!changes[0].meta.changes)
           throw new AppError(
             "Settings changed on another screen. Refresh before saving.",
             409,
@@ -443,8 +455,8 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
       const regId = b.regId == null ? null : text(b.regId, 80, true);
       if (regId) {
         const result = await db().batch([
-          db().prepare("UPDATE auctions SET active_player=?,active_until=? WHERE tournament_id=? AND EXISTS (SELECT 1 FROM players WHERE id=? AND tournament_id=? AND json_extract(data,'$.Status')='Verified') AND NOT EXISTS (SELECT 1 FROM json_each(auctions.state) WHERE json_extract(value,'$.id')=? AND json_extract(value,'$.status')='sold')")
-            .bind(regId, Date.now() + 20 * 60 * 1000, id, regId, id, regId),
+          db().prepare("UPDATE auctions SET active_player=?,active_until=? WHERE tournament_id=? AND EXISTS (SELECT 1 FROM players WHERE id=? AND tournament_id=? AND json_extract(data,'$.Status')='Verified') AND NOT EXISTS (SELECT 1 FROM json_each(auctions.state) WHERE json_extract(value,'$.id')=? AND json_extract(value,'$.status')='sold') AND EXISTS(SELECT 1 FROM tournaments WHERE id=? AND deleted_at IS NULL AND COALESCE(json_extract(settings,'$.archived'),0)=0)")
+            .bind(regId, Date.now() + 20 * 60 * 1000, id, regId, id, regId,id),
           db().prepare("UPDATE tournaments SET version=version+1 WHERE id=?").bind(id),
         ]);
         if (!result[0].meta.changes) throw new AppError("Only an available verified player can be shown live.", 409);
@@ -480,10 +492,11 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
         };
       };
       const verified = ps.filter((p) => p.Status === "Verified");
-      const current = verified.find((p) => p.RegID === a.activePlayerId);
+      const current = !t.settings.archived ? verified.find((p) => p.RegID === a.activePlayerId) : null;
       const currentPlayer = current ? publicPlayer(current) : null;
       return json({
         version: liveVersion,
+        archived: !!t.settings.archived,
         teams: a.teams.map((team: any) => ({ ...team, logo: team.logo ? new URL(team.logo, req.url).href : "" })),
         currentPlayer: currentPlayer?.status !== "sold" ? currentPlayer : null,
         players: verified.map(publicPlayer).filter((p) => p.status === "sold"),

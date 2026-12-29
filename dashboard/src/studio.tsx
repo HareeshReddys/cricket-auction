@@ -23,6 +23,8 @@ import {
   LoaderCircle,
   Mail,
   Phone,
+  Trash2,
+  RotateCcw,
   Wallet,
   Link as LinkIcon,
   ShieldCheck,
@@ -49,11 +51,18 @@ type Tournament = {
   version: number;
   total: number;
   pending: number;
+  isAuctionLive: boolean;
+  deletedAt?: string;
 };
 export default function Studio() {
   const [registrationPreview, setRegistrationPreview] = useState<RegistrationConfiguration>();
   const [session, setSession] = useState<any>(null),
     [items, setItems] = useState<Tournament[]>([]),
+    [trashed, setTrashed] = useState<Tournament[]>([]),
+    [deleteTarget, setDeleteTarget] = useState<Tournament | null>(null),
+    [deleteName, setDeleteName] = useState(""),
+    [deleteError, setDeleteError] = useState(""),
+    [trashBusy, setTrashBusy] = useState(""),
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
     [query, setQuery] = useState(""),
@@ -71,8 +80,10 @@ export default function Studio() {
     try {
       const s = await request("/api/auth/session");
       setSession(s);
-      if (s.canManage)
+      if (s.canManage) {
         setItems((await request("/api/tournaments")).tournaments);
+        setTrashed(s.role==='admin' ? (await request('/api/tournament-trash')).tournaments : []);
+      } else { setItems([]);setTrashed([]); }
       setError("");
     } catch (e: any) {
       setError(e.message);
@@ -159,6 +170,18 @@ export default function Studio() {
       setError(e.message);
     }
   }
+  async function deleteTournament(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();if(!deleteTarget || deleteName!==deleteTarget.name || trashBusy)return;
+    setTrashBusy(deleteTarget.id);setDeleteError('');
+    try {
+      await request('/api/tournaments/'+deleteTarget.id,{method:'DELETE',body:JSON.stringify({version:deleteTarget.version,confirmName:deleteName})});
+      setDeleteTarget(null);setDeleteName('');await load();note('Tournament moved to Trash. You can restore it to Archive.');
+    } catch(e:any){setDeleteError(e.message)} finally{setTrashBusy('')}
+  }
+  async function restoreDeleted(t: Tournament) {
+    if(trashBusy)return;setTrashBusy(t.id);setError('');
+    try{await request('/api/tournaments/'+t.id+'/restore',{method:'POST',body:JSON.stringify({version:t.version})});await load();note('Tournament restored to Archive.')}catch(e:any){setError(e.message)}finally{setTrashBusy('')}
+  }
   async function copy(path: string) {
     try {
       await navigator.clipboard.writeText(location.origin + route(path));
@@ -205,8 +228,9 @@ export default function Studio() {
           onClick={() => setTab("archived")}
         >
           <Archive size={18} />
-          Archive
+          Archive <span>{items.filter(t=>t.settings.archived).length}</span>
         </button>
+        {session?.role==='admin' && <button className={'side-nav '+(tab==='trash'?'selected':'')} onClick={()=>setTab('trash')}><Trash2 size={18}/> Trash <span>{trashed.length}</span></button>}
         <a className="side-nav" href={route('/account')}><Settings size={18}/> Account settings</a>
         <a className="side-nav" href={route('/contact')}><Phone size={18}/> Contact support</a>
         {session?.role === 'admin' && <a className="side-nav" href={route('/support')}><Mail size={18}/> Support inbox</a>}
@@ -255,7 +279,7 @@ export default function Studio() {
         <header className="topbar">
           <span>
             Workspace <ChevronRight size={14} />
-            <b>{tab === "active" ? "Tournaments" : "Archive"}</b>
+            <b>{tab === "active" ? "Tournaments" : tab === "trash" ? "Trash" : "Archive"}</b>
           </span>
           <div className="workspace-top-actions"><span className="system-status"><i /> Shared tournament workspace</span><FollowButton /></div>
         </header>
@@ -373,12 +397,14 @@ export default function Studio() {
             </section>
           ) : (
             <>
-              <div className="stats-row">
+              <div className="stats-row tournament-workspace-stats">
                 <Stat
                   icon={<Trophy />}
                   value={items.filter((t) => !t.settings.archived).length}
                   label="Active tournaments"
                 />
+                <Stat icon={<Archive/>} value={items.filter(t=>t.settings.archived).length} label="Closed / archived"/>
+                <Stat icon={<Radio/>} value={items.filter(t=>t.isAuctionLive).length} label="Auctions in progress"/>
                 <Stat
                   icon={<Users />}
                   value={items.reduce((s, t) => s + t.total, 0)}
@@ -397,6 +423,7 @@ export default function Studio() {
                   label="Open for registration"
                 />
               </div>
+              {tab==='trash'?<section className="tournament-section"><div className="section-heading"><div><h2>Tournament Trash <span className="count">{trashed.length}</span></h2><p>Deleted tournaments are hidden from public pages. Restore a tournament to Archive to recover its players, images and results.</p></div></div><div className="tournament-trash-list">{trashed.map(t=><article key={t.id}><Trash2 size={23}/><div><h3>{t.name}</h3><p>{t.total} registered players · Deleted {t.deletedAt?new Date(t.deletedAt).toLocaleString():''}</p></div><button className="button secondary" disabled={!!trashBusy} onClick={()=>restoreDeleted(t)}><RotateCcw size={15}/>{trashBusy===t.id?'Restoring…':'Restore to Archive'}</button></article>)}</div>{!trashed.length&&<div className="empty-state">Trash is empty. Deleted archived tournaments will appear here.</div>}</section>:
               <section className="tournament-section">
                 <div className="section-heading">
                   <div>
@@ -430,10 +457,12 @@ export default function Studio() {
                           {brand.dashboardName.toUpperCase()} / TOURNAMENT {String(i + 1).padStart(2, "0")}
                         </span>
                         {t.settings.logo ? <EntityLogo src={t.settings.logo} name={t.name} className="card-tournament-logo" /> : <Trophy size={83} strokeWidth={1} />}
-                        <span className="status-pill">
+                        <span className={'status-pill'+(t.isAuctionLive?' live-auction-pill':'')}>
                           <i />
                           {t.settings.archived
-                            ? "Archived"
+                            ? "Closed · Archived"
+                            : t.isAuctionLive
+                              ? "Auction in progress"
                             : t.settings.registrationOpen
                               ? "Registration open"
                               : "Registration closed"}
@@ -521,6 +550,7 @@ export default function Studio() {
                           >
                             <Archive size={15} />
                           </button>
+                          {session?.role==='admin'&&t.settings.archived&&<button className="tournament-delete-button" onClick={()=>{setDeleteTarget(t);setDeleteName('');setDeleteError('')}} aria-label={'Delete archived tournament '+t.name}><Trash2 size={14}/> Delete</button>}
                         </div>
                       </div>
                     </article>
@@ -562,7 +592,7 @@ export default function Studio() {
                     Archived tournaments will appear here.
                   </div>
                 )}
-              </section>
+              </section>}
               <div className="help-strip">
                 <span className="help-icon">
                   <LinkIcon size={20} />
@@ -582,6 +612,7 @@ export default function Studio() {
           <SocialFooter />
         </div>
       </main>
+      {deleteTarget&&<div className="modal-backdrop"><section className="modal tournament-delete-modal" role="dialog" aria-modal="true" aria-labelledby="deleteTournamentTitle" onKeyDown={e=>{if(e.key==='Escape'&&!trashBusy)setDeleteTarget(null)}}><div className="modal-head"><h2 id="deleteTournamentTitle">Delete archived tournament?</h2><button className="icon-button" aria-label="Close delete confirmation" disabled={!!trashBusy} onClick={()=>setDeleteTarget(null)}><X/></button></div><p><strong>{deleteTarget.name}</strong> will move to Trash and disappear from public pages. Its registrations, photos and results will be retained so an administrator can restore it.</p><form onSubmit={deleteTournament}><label className="field">Type the tournament name exactly<input autoFocus value={deleteName} onChange={e=>setDeleteName(e.target.value)} autoComplete="off" required maxLength={100}/></label>{deleteError&&<p className="error" role="alert">{deleteError}</p>}<div className="delete-tournament-actions"><button type="button" className="button secondary" disabled={!!trashBusy} onClick={()=>setDeleteTarget(null)}>Cancel</button><button className="button danger" disabled={!!trashBusy||deleteName!==deleteTarget.name}>{trashBusy?'Deleting…':'Move to Trash'}</button></div></form></section></div>}
       {editing !== undefined && (
         <div className="modal-backdrop">
           <section

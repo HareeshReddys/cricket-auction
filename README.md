@@ -144,8 +144,15 @@ Use a separate `dashboard` Git remote for the new repository. The original `orig
 
 ### Home and account settings
 
-The root route `#/` is the public home page. It explains registration, auctions, organizer payment verification, player cards and support. The organizer workspace is now `#/dashboard`; existing tournament auction, registration and live links continue to work. `#/live` lists public, non-archived tournaments with live coverage enabled, including events whose player registration is closed.
+The root route `#/` is the public home page. It explains registration, auctions, organizer payment verification, player cards and support. The organizer workspace is now `#/dashboard`; existing tournament auction, registration and live links continue to work. `#/live` lists active and closed public tournaments, with live-bidding markers and registration or results links.
 
 Use `#/account` after signing in to change your own password. The current password is required; a successful change revokes prior sessions and signs the current browser in with a new session. Platform administrators can also list administrators and create a new administrator using a distinct email, a password of at least 12 characters, and their own current password. Anonymous visitors and tournament owners cannot create administrators. Repeated current-password failures are rate limited. No existing production password is changed by deploying these controls.
 
 Both production destinations are maintained: `https://auctiondashboardcricket.github.io/cricket/` and `https://hareeshreddys.github.io/cricket-auction/`. They use the same API and tournament database.
+
+
+### Tournament status and recoverable deletion
+
+The home page and tournament directory display counts for public active tournaments, closed tournaments and auctions in progress. Closed means archived; registration availability is shown separately. An auction is in progress only while a verified, unsold player is currently published to the live audience and the announcement has not expired. Enabling live results alone does not mark an auction as in progress. Public status refreshes every five seconds. Archived public seasons remain available for viewing completed results.
+
+Administrators can delete a tournament from **Dashboard → Archive** after typing its exact name. This moves the tournament to **Trash** rather than permanently erasing its data. Public pages, image links, registration and private card links stop serving that tournament while it is in Trash. Players, photos, memberships and auction records are retained. **Restore to Archive** recovers the tournament; restoring it does not reopen player registration or mark the season active. Tournament owners cannot delete or restore Trash entries. Settings versions prevent stale deletion or restore requests. Apply migration `0007_tournament_trash.sql` before deploying these endpoints.

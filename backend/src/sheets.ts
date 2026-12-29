@@ -98,9 +98,9 @@ async function google(
 }
 export async function enqueueSync(env: Env, id: string) {
   await env.DB.prepare(
-    "INSERT INTO sheet_sync(tournament_id,status) VALUES(?,?) ON CONFLICT(tournament_id) DO UPDATE SET status=excluded.status",
+    "INSERT INTO sheet_sync(tournament_id,status) SELECT ?,? WHERE EXISTS(SELECT 1 FROM tournaments WHERE id=? AND deleted_at IS NULL) ON CONFLICT(tournament_id) DO UPDATE SET status=excluded.status",
   )
-    .bind(id, configured(env) ? "pending" : "not_configured")
+    .bind(id, configured(env) ? "pending" : "not_configured",id)
     .run();
 }
 async function findOrCreate(env: Env, t: any) {
@@ -192,11 +192,11 @@ export async function drainSync(env: Env) {
   if (!lock.meta.changes) return;
   try {
     const queue = await env.DB.prepare(
-      "SELECT * FROM sheet_sync WHERE status IN ('pending','error') ORDER BY COALESCE(updated_at,'') ASC LIMIT 1",
+      "SELECT s.* FROM sheet_sync s JOIN tournaments t ON t.id=s.tournament_id WHERE t.deleted_at IS NULL AND s.status IN ('pending','error') ORDER BY COALESCE(s.updated_at,'') ASC LIMIT 1",
     ).first<any>();
     if (!queue) return;
     try {
-      const t = await env.DB.prepare("SELECT * FROM tournaments WHERE id=?")
+      const t = await env.DB.prepare("SELECT * FROM tournaments WHERE id=? AND deleted_at IS NULL")
         .bind(queue.tournament_id)
         .first<any>();
       if (!t) return;

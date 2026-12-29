@@ -229,7 +229,7 @@ export async function authRoute(req: Request, parts: string[], ctx: Context) {
   if (action === "accept-invite") {
     const tokenHash = await digest(String(b.token || ""));
     const invite = await env.DB.prepare(
-      "SELECT * FROM invites WHERE token_hash=? AND accepted_at IS NULL AND expires_at>?",
+      "SELECT i.* FROM invites i JOIN tournaments t ON t.id=i.tournament_id WHERE i.token_hash=? AND i.accepted_at IS NULL AND i.expires_at>? AND t.deleted_at IS NULL",
     )
       .bind(tokenHash, Date.now())
       .first<any>();
@@ -269,10 +269,10 @@ export async function authRoute(req: Request, parts: string[], ctx: Context) {
     // Membership is created only while this exact unexpired invite is still unused.
     const results = await env.DB.batch([
       env.DB.prepare(
-        "INSERT OR IGNORE INTO memberships(tournament_id,user_id) SELECT tournament_id,? FROM invites WHERE token_hash=? AND accepted_at IS NULL AND expires_at>?",
+        "INSERT OR IGNORE INTO memberships(tournament_id,user_id) SELECT tournament_id,? FROM invites WHERE token_hash=? AND accepted_at IS NULL AND expires_at>? AND EXISTS(SELECT 1 FROM tournaments WHERE id=invites.tournament_id AND deleted_at IS NULL)",
       ).bind(user.id, tokenHash, Date.now()),
       env.DB.prepare(
-        "UPDATE invites SET accepted_at=? WHERE token_hash=? AND accepted_at IS NULL AND expires_at>?",
+        "UPDATE invites SET accepted_at=? WHERE token_hash=? AND accepted_at IS NULL AND expires_at>? AND EXISTS(SELECT 1 FROM tournaments WHERE id=invites.tournament_id AND deleted_at IS NULL)",
       ).bind(Date.now(), tokenHash, Date.now()),
     ]);
     if (!results[1].meta.changes)

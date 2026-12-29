@@ -10,7 +10,7 @@ import EntityLogo from "./entity-logo";
 
 type Player = { playerNumber: string; hometown: string; availability: string; id: string; name: string; role: string; photo: string; originalPhoto: string; status: string; soldTo: string | null; soldPrice: number; basePrice: number };
 type Team = { id: string; name: string; color: string; budget: number; initialBudget: number; logo?: string };
-type LiveData = { version: string | number; teams: Team[]; players: Player[]; currentPlayer: Player | null };
+type LiveData = { archived?: boolean; version: string | number; teams: Team[]; players: Player[]; currentPlayer: Player | null };
 export default function Live({ id }: { id: string }) {
   const [t, setT] = useState<any>(null), [data, setData] = useState<LiveData | null>(null),
     [error, setError] = useState(""), [last, setLast] = useState(""), [selectedId, setSelectedId] = useState<string | null>(null), [roleFilter, setRoleFilter] = useState("All");
@@ -35,6 +35,7 @@ export default function Live({ id }: { id: string }) {
     tick();
     return () => { cancelled = true; clearTimeout(timer); };
   }, [id]);
+  const closed = data?.archived ?? !!t?.settings.archived;
   const selected = data?.teams.find(team => team.id === selectedId);
   const squad = data?.players.filter(p => p.soldTo === selected?.id) || [];
   const totalSpent = data?.teams.reduce((sum, team) => sum + team.initialBudget - team.budget, 0) || 0;
@@ -46,7 +47,7 @@ export default function Live({ id }: { id: string }) {
     <div className="spectator-page">
       <div className="spectator-shell">
         <header className="spectator-top"><BrandLogo edition="AUCTION LIVE" />
-          <div className="spectator-top-actions"><FollowButton /><span className={"broadcast-status" + (error ? " interrupted" : "")}><i />{error ? "Reconnecting" : data ? "Live coverage" : "Connecting"}</span>{t?.settings.registrationOpen && <a href={route("/register/" + id)}>Register <ArrowUpRight size={14} /></a>}</div>
+          <div className="spectator-top-actions"><FollowButton /><span className={"broadcast-status" + (error ? " interrupted" : closed ? " is-closed" : "")}><i />{error ? "Reconnecting" : closed ? "Closed tournament" : data?.currentPlayer ? "Auction in progress" : data ? "Live results" : "Connecting"}</span>{t?.settings.registrationOpen && <a href={route("/register/" + id)}>Register <ArrowUpRight size={14} /></a>}</div>
         </header>
         <main>
           <section className="spectator-hero"><div className="spectator-hero-copy"><span className="spectator-kicker">THE STAGE IS SET. THE GAME IS ON.</span><h1>{t?.name || "Auction night."}</h1><p>Big picks. Bold teams.<br />Follow every winning moment.</p><div className="spectator-meta">{t?.settings.venue && <span><MapPin size={14} />{t.settings.venue}</span>}{t?.settings.date && <span><CalendarDays size={14} />{t.settings.date}</span>}</div></div><div className="hero-emblem" aria-hidden="true"><>{t?.settings.logo ? <EntityLogo src={t.settings.logo} name={t.name} className="live-tournament-logo" /> : <Trophy strokeWidth={1} />}</><span>EVERY PICK<br /><b>CHANGES THE GAME.</b></span></div></section>
@@ -54,8 +55,8 @@ export default function Live({ id }: { id: string }) {
           {data ? <>
             <section className="spectator-stats" aria-label="Auction summary"><div><Users size={20} /><span><strong>{data.teams.length.toString().padStart(2, "0")}</strong><small>Competing teams</small></span></div><div><Trophy size={20} /><span><strong>{data.players.length.toString().padStart(2, "0")}</strong><small>Players signed</small></span></div><div><Wallet size={20} /><span><strong>{money(totalSpent)}</strong><small>Total auction spend</small></span></div></section>
             <section className={"on-block" + (data.currentPlayer ? " is-active" : "")} aria-label="Current auction player" aria-live="polite">
-              <div className="on-block-label"><Radio size={18} /><span>{data.currentPlayer ? "ON THE BLOCK" : "FROM THE AUCTION FLOOR"}</span></div>
-              {data.currentPlayer ? <div className="on-block-content"><PlayerPhoto p={data.currentPlayer} /><div><span className="spectator-kicker">BIDDING NOW</span><h2>{data.currentPlayer.name}</h2></div><div className="on-block-price"><small>Base price</small><strong>{money(data.currentPlayer.basePrice)}</strong><span>Team assignment follows the winning bid</span></div></div> : <div className="on-block-idle"><h2>The next big moment is coming.</h2><p>The current player appears here when the organizer opens a bid or reveals a draw.</p></div>}
+              <div className="on-block-label"><Radio size={18} /><span>{data.currentPlayer ? "ON THE BLOCK" : closed ? "CLOSED TOURNAMENT RESULTS" : "FROM THE AUCTION FLOOR"}</span></div>
+              {data.currentPlayer ? <div className="on-block-content"><PlayerPhoto p={data.currentPlayer} /><div><span className="spectator-kicker">BIDDING NOW</span><h2>{data.currentPlayer.name}</h2></div><div className="on-block-price"><small>Base price</small><strong>{money(data.currentPlayer.basePrice)}</strong><span>Team assignment follows the winning bid</span></div></div> : <div className="on-block-idle"><h2>{closed ? "The season’s results, all together." : "The next big moment is coming."}</h2><p>{closed ? "This tournament is closed. Explore team squads and confirmed sale amounts below." : "The current player appears here when the organizer opens a bid or reveals a draw."}</p></div>}
             </section>
             <div className="live-roster-layout">
               <aside className="role-sidebar" aria-label="Filter signed players by role">

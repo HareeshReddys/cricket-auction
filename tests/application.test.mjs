@@ -62,7 +62,7 @@ class Bucket {
 }
 async function fixture(databaseAssets = false) {
   const sqlite = new DatabaseSync(":memory:");
-  for (const file of ["0001_tournaments.sql", "0002_accounts_and_sync.sql", "0003_database_assets.sql", "0004_live_player.sql", "0005_player_numbers.sql", "0006_support_messages.sql"])
+  for (const file of ["0001_tournaments.sql", "0002_accounts_and_sync.sql", "0003_database_assets.sql", "0004_live_player.sql", "0005_player_numbers.sql", "0006_support_messages.sql", "0007_tournament_trash.sql"])
     sqlite.exec(
       await fs.readFile(
         new URL("../backend/migrations/" + file, import.meta.url),
@@ -842,15 +842,80 @@ test('sensitive account actions rate limit repeated current-password failures',a
  assert.ok(changed.token);
 });
 
-test('public live directory includes enabled live events with closed registration and excludes private or archived tournaments',async()=>{
+test('public tournament directory includes closed public seasons and excludes private events',async()=>{
  const {call,admin}=await fixture();
  const open=await call('/tournaments',{name:'Open for registration',settings:{...settings,liveEnabled:false}},admin.token,'POST',201);
  const live=await call('/tournaments',{name:'Live with closed registration',settings:{...settings,registrationOpen:false,liveEnabled:true}},admin.token,'POST',201);
  await call('/tournaments',{name:'Private event',settings:{...settings,registrationOpen:false,liveEnabled:false}},admin.token,'POST',201);
- await call('/tournaments',{name:'Archived event',settings:{...settings,archived:true,liveEnabled:true}},admin.token,'POST',201);
+ const closed=await call('/tournaments',{name:'Archived event',settings:{...settings,archived:true,liveEnabled:true}},admin.token,'POST',201);
  const list=(await call('/public-tournaments')).tournaments;
- assert.deepEqual(new Set(list.map(t=>t.id)),new Set([open.id,live.id]));
+ assert.deepEqual(new Set(list.map(t=>t.id)),new Set([open.id,live.id,closed.id]));
  assert.equal(list.find(t=>t.id===live.id).registrationOpen,false);assert.equal(list.find(t=>t.id===live.id).liveEnabled,true);
  for(const key of ['settings','paymentPhone','upi','terms'])assert.equal(JSON.stringify(list).includes('"'+key+'"'),false);
  assert.deepEqual((await call('/open-tournaments')).tournaments.map(t=>t.id),[open.id]);
+});
+
+test('auction-in-progress status requires a current verified, unsold, unexpired public player and clears on archive',async()=>{
+ const {call,admin,sqlite}=await fixture();
+ const t=await call('/tournaments',{name:'Status Test',settings},admin.token,'POST',201),root='/tournaments/'+t.id;
+ const p=await call(root+'/register',{...registration,photoURL:'data:image/png;base64,'+Buffer.from(image).toString('base64')},null,'POST',201);
+ const status=async()=>({private:(await call('/tournaments',null,admin.token)).tournaments.find(x=>x.id===t.id),public:(await call('/public-tournaments')).tournaments.find(x=>x.id===t.id)});
+ assert.equal((await status()).public.isAuctionLive,false);
+ await call(root+'/legacy',{action:'updateStatus',regId:p.regId,status:'Verified'},admin.token);
+ await call(root+'/live-player',{regId:p.regId},admin.token);
+ let state=await status();assert.equal(state.public.isAuctionLive,true);assert.equal(state.private.isAuctionLive,true);
+ sqlite.prepare('UPDATE auctions SET active_until=? WHERE tournament_id=?').run(Date.now()-1,t.id);
+ assert.equal((await status()).public.isAuctionLive,false);
+ await call(root+'/live-player',{regId:p.regId},admin.token);
+ sqlite.prepare('UPDATE auctions SET state=? WHERE tournament_id=?').run(JSON.stringify([{id:p.regId,status:'sold',soldTo:'team',soldPrice:3000}]),t.id);
+ assert.equal((await status()).public.isAuctionLive,false);
+ sqlite.prepare("UPDATE auctions SET state='[]' WHERE tournament_id=?").run(t.id);
+ const snap=await call(root+'/snapshot',null,admin.token);
+ await call(root,{name:snap.tournament.name,settings:{...snap.tournament.settings,archived:true},version:snap.tournament.version},admin.token,'PATCH');
+ state=await status();assert.equal(state.public.archived,true);assert.equal(state.public.isAuctionLive,false);assert.equal(state.public.registrationOpen,false);
+ assert.equal(sqlite.prepare('SELECT active_player FROM auctions WHERE tournament_id=?').get(t.id).active_player,null);
+ const finalLive=await call(root+'/live');assert.equal(finalLive.currentPlayer,null);assert.equal(finalLive.archived,true);
+});
+
+for(const databaseAssets of [false,true])test('archived tournament deletion is admin-only, recoverable and hides records and images ('+(databaseAssets?'D1':'R2')+')',async()=>{
+ const {call,admin,sqlite,env}=await fixture(databaseAssets);
+ const t=await call('/tournaments',{name:'Archive Recovery Test',settings},admin.token,'POST',201),root='/tournaments/'+t.id;
+ const other=await call('/tournaments',{name:'Other tournament',settings:{...settings,registrationOpen:false,liveEnabled:false}},admin.token,'POST',201);
+ const p=await call(root+'/register',{...registration,photoURL:'data:image/png;base64,'+Buffer.from(image).toString('base64')},null,'POST',201);
+ const invite=await call(root+'/invites',{email:'archive-owner@example.test'},admin.token);
+ const owner=await call('/auth/accept-invite',{token:invite.token,email:invite.email,password:'archive-owner-password-123'});
+ const unused=await call(root+'/invites',{email:'unused-owner@example.test'},admin.token);
+ const before=await call(root+'/snapshot',null,admin.token);
+ const imageKey=new URL(before.players[0].PhotoURL).pathname.split('/').pop();
+ const recordBefore=sqlite.prepare('SELECT data FROM players WHERE id=?').get(p.regId).data;
+ await call(root,{version:before.tournament.version,confirmName:'Archive Recovery Test'},admin.token,'DELETE',409);
+ await call(root,{name:t.name||'Archive Recovery Test',settings:{...before.tournament.settings,archived:true},version:before.tournament.version},admin.token,'PATCH');
+ const archived=await call(root+'/snapshot',null,admin.token);
+ const body={version:archived.tournament.version,confirmName:'Archive Recovery Test'};
+ await call(root,body,null,'DELETE',401);await call(root,body,owner.token,'DELETE',403);
+ await call(root,{...body,confirmName:'Wrong name'},admin.token,'DELETE',400);
+ await call(root,{...body,version:before.tournament.version},admin.token,'DELETE',409);
+ await call(root,body,admin.token,'DELETE');
+ assert.equal((await call('/tournaments',null,admin.token)).tournaments.some(x=>x.id===t.id),false);
+ assert.equal((await call('/tournaments',null,admin.token)).tournaments.some(x=>x.id===other.id),true);
+ assert.equal((await call('/public-tournaments')).tournaments.some(x=>x.id===t.id),false);
+ await call(root,null,null,'GET',404);await call(root+'/snapshot',null,admin.token,'GET',404);await call(root+'/live',null,null,'GET',404);
+ await call(root+'/player-card',{regId:p.regId,token:p.cardToken},null,'POST',404);
+ await call('/assets/'+imageKey,null,null,'GET',404);
+ await call('/tournament-trash',null,null,'GET',401);await call('/tournament-trash',null,owner.token,'GET',403);
+ const trash=(await call('/tournament-trash',null,admin.token)).tournaments;assert.equal(trash.length,1);assert.equal(trash[0].id,t.id);
+ assert.equal(sqlite.prepare('SELECT data FROM players WHERE id=?').get(p.regId).data,recordBefore);
+ assert.equal(sqlite.prepare('SELECT status FROM sheet_sync WHERE tournament_id=?').get(t.id).status,'paused');
+ assert.ok(await assetStorage(env).get(imageKey));
+ await call('/auth/accept-invite',{token:unused.token,email:unused.email,password:'unused-owner-password-123'},null,'POST',410);
+ await call(root+'/restore',{version:trash[0].version},null,'POST',401);
+ await call(root+'/restore',{version:trash[0].version},owner.token,'POST',403);
+ await call(root+'/restore',{version:body.version},admin.token,'POST',409);
+ await call(root+'/restore',{version:trash[0].version},admin.token);
+ const restored=await call(root+'/snapshot',null,admin.token);
+ assert.equal(restored.tournament.settings.archived,true);assert.equal(restored.players[0].RegID,p.regId);assert.equal(restored.players[0].PlayerNumber,p.playerNumber);
+ assert.equal(sqlite.prepare('SELECT data FROM players WHERE id=?').get(p.regId).data,recordBefore);
+ assert.equal((await call('/tournament-trash',null,admin.token)).tournaments.length,0);
+ assert.equal((await call('/public-tournaments')).tournaments.find(x=>x.id===t.id).archived,true);
+ assert.equal((await call(root+'/player-card',{regId:p.regId,token:p.cardToken})).player.playerNumber,p.playerNumber);
 });
