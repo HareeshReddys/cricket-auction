@@ -132,7 +132,7 @@ Rejected player cards include **Edit details & resubmit** while the tournament i
 
 ### Contact page and support inbox
 
-`#/contact` provides the reference-inspired contact layout and telephone link. The configured public support number is in `dashboard/brand.json`; the email row remains hidden until a real support mailbox is created and configured. Contact submissions are stored in D1 after migration `0006_support_messages.sql`. Administrators can read the latest 100 requests and mark them read at `#/support`; tournament owners cannot access this inbox. The public endpoint validates fields, uses a honeypot and limits submissions to 10 per hour per hashed source address.
+`#/contact` provides the reference-inspired contact layout and telephone link. The configured public support number is in `dashboard/brand.json`; the configured support email is `auctiondashboardcricket@gmail.com`. Contact submissions are stored in D1 after migration `0006_support_messages.sql`. Administrators can read the latest 100 requests and mark them read at `#/support`; tournament owners cannot access this inbox. The public endpoint validates fields, uses a honeypot and limits submissions to 10 per hour per hashed source address.
 
 ### Deploying through a new GitLab account
 
