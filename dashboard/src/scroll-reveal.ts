@@ -5,7 +5,7 @@ const revealTargets = [
   '.home-section-heading', '.home-overview-heading', '.home-features > article',
   '.home-steps > article', '.home-payments > div', '.home-destination-grid > a',
   '.home-contact-cta > div', '.home-live-now', '.tournament-summary',
-  '.tournament-card', '.spectator-team-card', '.squad-player', '.creator-footer',
+  '.tournament-card', '.spectator-team-card', '.squad-player', '.dashboard-footer',
 ].join(',');
 
 export function useScrollReveal() {

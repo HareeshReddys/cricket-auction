@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowRight, LoaderCircle, ShieldCheck } from "lucide-react";
 import { request, saveSession, route } from "./client";
 import { Field } from "./studio";
-import { BrandLogo, FollowButton } from "./brand";
+import { BrandLogo } from "./brand";
 import SocialFooter from "./social-footer";
 export default function Login({
   mode = "login",
@@ -132,8 +132,8 @@ export default function Login({
           Looking to play? Player registration is public ↗
         </a>
       </div>
-      <div className="auth-follow"><FollowButton /></div>
-      <SocialFooter />
+
+      <SocialFooter compact />
     </div>
   );
 }
