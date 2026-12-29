@@ -30,6 +30,7 @@ import {
   Link as LinkIcon,
   ShieldCheck,
   ChevronRight,
+  Menu,
 } from "lucide-react";
 import {
   defaults,
@@ -40,6 +41,7 @@ import SocialFooter from "./social-footer";
 import { BrandLogo, FollowButton, brand } from "./brand";
 import RegistrationThemePicker from "./registration-theme-picker";
 import EntityLogo from "./entity-logo";
+import "./studio-layout.css";
 import RegistrationFeatureBuilder from "./registration-feature-builder";
 import type { RegistrationConfiguration } from "../../backend/src/registration-fields";
 export { request } from "./client";
@@ -56,6 +58,7 @@ type Tournament = {
   deletedAt?: string;
 };
 export default function Studio() {
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [registrationPreview, setRegistrationPreview] = useState<RegistrationConfiguration>();
   const [session, setSession] = useState<any>(null),
     [items, setItems] = useState<Tournament[]>([]),
@@ -214,11 +217,15 @@ export default function Studio() {
   return (
     <div className="studio">
       <aside className="sidebar">
-        <BrandLogo edition="ORGANIZER WORKSPACE" />
+        <div className="studio-sidebar-header">
+          <BrandLogo edition="ORGANIZER WORKSPACE" />
+          <button className="studio-menu-toggle" type="button" aria-label={mobileNavOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileNavOpen} aria-controls="studio-navigation" onClick={() => setMobileNavOpen(!mobileNavOpen)}>{mobileNavOpen ? <X size={21}/> : <Menu size={21}/>}</button>
+        </div>
+        <nav id="studio-navigation" aria-label="Organizer navigation" className={'studio-sidebar-content' + (mobileNavOpen ? ' is-open' : '')} onKeyDown={event => { if (event.key === 'Escape') { setMobileNavOpen(false); document.querySelector<HTMLButtonElement>('.studio-menu-toggle')?.focus(); } }}>
         <div className="workspace-label">ORGANIZER WORKSPACE</div>
         <button
           className={"side-nav " + (tab === "active" ? "selected" : "")}
-          onClick={() => setTab("active")}
+          onClick={() => { setTab("active"); setMobileNavOpen(false); }}
         >
           <LayoutDashboard size={18} />
           Tournaments{" "}
@@ -226,12 +233,12 @@ export default function Studio() {
         </button>
         <button
           className={"side-nav " + (tab === "archived" ? "selected" : "")}
-          onClick={() => setTab("archived")}
+          onClick={() => { setTab("archived"); setMobileNavOpen(false); }}
         >
           <Archive size={18} />
           Archive <span>{items.filter(t=>t.settings.archived).length}</span>
         </button>
-        {session?.role==='admin' && <button className={'side-nav '+(tab==='trash'?'selected':'')} onClick={()=>setTab('trash')}><Trash2 size={18}/> Trash <span>{trashed.length}</span></button>}
+        {session?.role==='admin' && <button className={'side-nav '+(tab==='trash'?'selected':'')} onClick={()=>{setTab('trash');setMobileNavOpen(false)}}><Trash2 size={18}/> Trash <span>{trashed.length}</span></button>}
         <a className="side-nav" href={route('/account')}><Settings size={18}/> Account settings</a>
         <a className="side-nav" href={route('/contact')}><Phone size={18}/> Contact support</a>
         {session?.role === 'admin' && <a className="side-nav" href={route('/support')}><Mail size={18}/> Support inbox</a>}
@@ -275,6 +282,7 @@ export default function Studio() {
             </a>
           )}
         </div>
+        </nav>
       </aside>
       <main className="main">
         <header className="topbar">
