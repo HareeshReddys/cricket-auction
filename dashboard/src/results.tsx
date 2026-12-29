@@ -27,7 +27,13 @@ export default function Live({ id }: { id: string }) {
           if (!d.unchanged) { revision.current = d.version; setData(d); }
           setLast(new Date().toLocaleTimeString()); setError("");
         }
-      } catch (e: any) { if (!cancelled) setError(e.message); }
+      } catch (e: any) {
+        if (!cancelled) {
+          setError(e.message);
+          if (e.status === 403 || e.status === 404) { setData(null); revision.current = -1; }
+          if (e.status === 404) setT(null);
+        }
+      }
       finally { if (!cancelled) timer = setTimeout(tick, 3000); }
     }
     request("/api/tournaments/" + id).then(d => { if (!cancelled) setT(d.tournament); })

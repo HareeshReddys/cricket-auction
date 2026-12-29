@@ -14,7 +14,10 @@ export async function request(path: string, options: RequestInit = {}) {
     headers.set("Content-Type", "application/json");
   const r = await fetch(API + path, { ...options, headers, cache: "no-store" });
   const d: any = await r.json();
-  if (!r.ok) throw new Error(d.error || "Request failed");
+  if (!r.ok) {
+    const error = Object.assign(new Error(d.error || "Request failed"), { status: r.status });
+    throw error;
+  }
   return d;
 }
 export async function logout() {
