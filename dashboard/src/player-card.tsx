@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { request, route } from './client';
-import { BrandLogo, FollowButton } from './brand';
+import { BrandLogo, FollowButton, brand } from './brand';
 import SocialFooter from './social-footer';
 export type CardData = { tournament:string; player:{regId:string;name:string;playerNumber:string;role:string;hometown:string;status:string;reason:string;photo:string;checkedAt:string} };
 export function PlayerCardView({ data }: { data:CardData }) {
@@ -9,9 +9,9 @@ export function PlayerCardView({ data }: { data:CardData }) {
   async function download(){
     setBusy(true);setError('');
     try{
-      const canvas=document.createElement('canvas');canvas.width=900;canvas.height=1200;
+      const canvas=document.createElement('canvas');canvas.width=900;canvas.height=1300;
       const ctx=canvas.getContext('2d')!;
-      ctx.fillStyle='#0b1527';ctx.fillRect(0,0,900,1200);
+      ctx.fillStyle='#0b1527';ctx.fillRect(0,0,canvas.width,canvas.height);
       ctx.fillStyle='#67dfc4';ctx.fillRect(0,0,900,12);
       function text(value:string,y:number,size:number,color='#edf2fa'){ctx.fillStyle=color;ctx.font=`600 ${size}px Arial`;ctx.textAlign='center';ctx.fillText(value,450,y,800)}
       text('AUCTION DASHBOARD · PLAYER CARD',65,23,'#67dfc4');
@@ -29,7 +29,10 @@ export function PlayerCardView({ data }: { data:CardData }) {
       text(p.regId,1015,23,'#b6c7dd');
       text('Status checked: '+new Date(p.checkedAt).toLocaleString(),1080,19,'#9bafc9');
       text('Status shown at download time. Reopen your private card link for updates.',1120,17,'#9bafc9');
-      text('Vlogs by Hareesh',1160,20,'#67dfc4');
+      ctx.fillStyle='#ffffff20';ctx.fillRect(100,1150,700,1);
+      text('Follow '+brand.name,1190,23,'#67dfc4');
+      text('Instagram: '+brand.instagramHandle+'  ·  YouTube: '+brand.handle,1230,19,'#b6c7dd');
+      text(brand.name,1270,20,'#67dfc4');
       const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('Download failed.')),'image/png'));
       const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=p.playerNumber+'-player-card.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
     }catch(e:any){setError(e.message)}finally{setBusy(false)}
