@@ -202,10 +202,12 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
         },
       });
     }
-    if (parts[0] === "open-tournaments" && method === "GET") {
+    if (["open-tournaments", "public-tournaments"].includes(parts[0]) && method === "GET") {
       const rows = await db()
         .prepare(
-          "SELECT id,name,settings FROM tournaments WHERE json_extract(settings,'$.registrationOpen')=1 AND json_extract(settings,'$.archived')=0 ORDER BY created_at DESC",
+          parts[0] === 'public-tournaments'
+            ? "SELECT id,name,settings FROM tournaments WHERE (json_extract(settings,'$.registrationOpen')=1 OR json_extract(settings,'$.liveEnabled')=1) AND json_extract(settings,'$.archived')=0 ORDER BY created_at DESC"
+            : "SELECT id,name,settings FROM tournaments WHERE json_extract(settings,'$.registrationOpen')=1 AND json_extract(settings,'$.archived')=0 ORDER BY created_at DESC",
         )
         .all<any>();
       return json({
@@ -217,6 +219,8 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
             date: s.date,
             venue: s.venue,
             fee: s.fee,
+            registrationOpen: !!s.registrationOpen,
+            liveEnabled: !!s.liveEnabled,
             logo: s.logo ? new URL(s.logo, req.url).href : "",
           };
         }),

@@ -86,14 +86,27 @@ export async function requireTournament(ctx: Context, tid: string) {
   if (!(await canManage(ctx, tid)))
     throw new AppError("You do not have access to this tournament.", 403);
 }
-async function issueSession(env: Env, user: User) {
-  const token = randomToken();
-  await env.DB.prepare(
-    "INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)",
-  )
-    .bind(await digest(token), user.id, Date.now() + 8 * 60 * 60 * 1000)
-    .run();
+async function issueSession(env: Env, user: User, expectedHash?: string) {
+  const token = randomToken(), tokenHash = await digest(token), expires = Date.now() + 8 * 60 * 60 * 1000;
+  const result = expectedHash
+    ? await env.DB.prepare("INSERT INTO sessions(token_hash,user_id,expires_at) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM users WHERE id=? AND password_hash=?)").bind(tokenHash,user.id,expires,user.id,expectedHash).run()
+    : await env.DB.prepare("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES(?,?,?)").bind(tokenHash,user.id,expires).run();
+  if (!result.meta.changes) throw new AppError("Your account changed. Sign in again.",401);
   return { token, user };
+}
+async function verifyCurrentPassword(req: Request, ctx: Context, value: unknown) {
+  const user = requireUser(ctx), now = Date.now();
+  const key = await digest('account-security:'+user.id+':'+(req.headers.get('CF-Connecting-IP') || 'local'));
+  const attempts = await ctx.env.DB.prepare('SELECT failures,window_start FROM login_attempts WHERE key=?').bind(key).first<any>();
+  if (attempts && now-attempts.window_start<900000 && attempts.failures>=5) throw new AppError('Too many password checks. Try again in 15 minutes.',429);
+  const row = await ctx.env.DB.prepare('SELECT * FROM users WHERE id=?').bind(user.id).first<any>();
+  const hash = await passwordHash(String(value || ''),row?.salt || 'missing-account-salt');
+  if (!row || !equal(hash,row.password_hash)) {
+    await ctx.env.DB.prepare('INSERT INTO login_attempts(key,failures,window_start) VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET failures=CASE WHEN window_start<? THEN 1 ELSE failures+1 END,window_start=CASE WHEN window_start<? THEN ? ELSE window_start END').bind(key,now,now-900000,now-900000,now).run();
+    throw new AppError('Your current password is incorrect.',401);
+  }
+  await ctx.env.DB.prepare('DELETE FROM login_attempts WHERE key=?').bind(key).run();
+  return row;
 }
 export async function authRoute(req: Request, parts: string[], ctx: Context) {
   const { env } = ctx;
@@ -108,6 +121,10 @@ export async function authRoute(req: Request, parts: string[], ctx: Context) {
       role: ctx.user?.role || null,
       configured: !!(await env.DB.prepare("SELECT id FROM users WHERE role='admin' LIMIT 1").first()),
     };
+  if (action === 'admins' && req.method === 'GET') {
+    requireAdmin(ctx);
+    return { admins:(await env.DB.prepare("SELECT id,email,role,created_at FROM users WHERE role='admin' ORDER BY created_at").all()).results };
+  }
   if (req.method !== "POST") throw new AppError("Not found.", 404);
   const b = (await req.json()) as any;
   if (action === "logout") {
@@ -116,6 +133,29 @@ export async function authRoute(req: Request, parts: string[], ctx: Context) {
         .bind(ctx.sessionHash)
         .run();
     return { success: true };
+  }
+  if (action === 'admins') {
+    const actor = requireAdmin(ctx), email = emailOf(b.email), password = passwordOf(b.password);
+    const verified = await verifyCurrentPassword(req,ctx,b.currentPassword);
+    if (await env.DB.prepare('SELECT id FROM users WHERE email=?').bind(email).first()) throw new AppError('This email already has an account. Use a different email for a new administrator.',409);
+    const id=crypto.randomUUID(),salt=randomToken(),hash=await passwordHash(password,salt);
+    try {
+      const result=await env.DB.prepare("INSERT INTO users(id,email,password_hash,salt,role,created_at) SELECT ?,?,?,?,'admin',? WHERE EXISTS(SELECT 1 FROM users WHERE id=? AND role='admin' AND password_hash=?)").bind(id,email,hash,salt,new Date().toISOString(),actor.id,verified.password_hash).run();
+      if(!result.meta.changes)throw new AppError('Your account changed. Sign in again.',409);
+    } catch(e) { if(String(e).includes('UNIQUE'))throw new AppError('This email already has an account.',409);throw e; }
+    return { success:true,user:{id,email,role:'admin'} };
+  }
+  if (action === 'change-password') {
+    const user=requireUser(ctx),password=passwordOf(b.newPassword);
+    const verified=await verifyCurrentPassword(req,ctx,b.currentPassword);
+    if(password===String(b.currentPassword))throw new AppError('Choose a different new password.');
+    const salt=randomToken(),hash=await passwordHash(password,salt);
+    const result=await env.DB.batch([
+      env.DB.prepare('UPDATE users SET password_hash=?,salt=? WHERE id=? AND password_hash=?').bind(hash,salt,user.id,verified.password_hash),
+      env.DB.prepare('DELETE FROM sessions WHERE user_id=? AND EXISTS(SELECT 1 FROM users WHERE id=? AND password_hash=?)').bind(user.id,user.id,hash),
+    ]);
+    if(!result[0].meta.changes)throw new AppError('Your account changed. Sign in again.',409);
+    return { success:true,...await issueSession(env,user,hash) };
   }
   if (action === "bootstrap") {
     if (
@@ -184,7 +224,7 @@ export async function authRoute(req: Request, parts: string[], ctx: Context) {
     await env.DB.prepare("DELETE FROM login_attempts WHERE key=?")
       .bind(keys[0])
       .run();
-    return issueSession(env, { id: row.id, email: row.email, role: row.role });
+    return issueSession(env, { id: row.id, email: row.email, role: row.role },row.password_hash);
   }
   if (action === "accept-invite") {
     const tokenHash = await digest(String(b.token || ""));

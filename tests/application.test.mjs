@@ -787,3 +787,70 @@ test('contact requests are validated, rate limited, and visible only to platform
  for(let i=1;i<10;i++)await call('/contact',{...body,subject:'Request '+i},null,'POST',201);
  await call('/contact',body,null,'POST',429);
 });
+
+test('only reauthenticated administrators can create new administrators; account lists omit credentials',async()=>{
+ const {call,admin}=await fixture();
+ const input={email:'second-admin@example.test',password:'second-admin-password-123',currentPassword:'test-admin-password-123'};
+ await call('/auth/admins',null,null,'GET',401);
+ await call('/auth/admins',input,null,'POST',401);
+ const list=await call('/auth/admins',null,admin.token);assert.equal(list.admins.length,1);
+ for(const field of ['password_hash','salt','password'])assert.equal(JSON.stringify(list).includes('"'+field+'"'),false);
+ await call('/auth/admins',{...input,currentPassword:'incorrect'},admin.token,'POST',401);
+ await call('/auth/admins',{...input,password:'short'},admin.token,'POST',400);
+ const created=await call('/auth/admins',input,admin.token);assert.equal(created.user.role,'admin');assert.equal(created.user.email,input.email);assert.equal(created.token,undefined);
+ await call('/auth/admins',input,admin.token,'POST',409);
+ const second=await call('/auth/login',{email:input.email,password:input.password});
+ assert.equal((await call('/auth/session',null,second.token)).role,'admin');
+ assert.equal((await call('/auth/admins',null,second.token)).admins.length,2);
+ const tournament=await call('/tournaments',{name:'Owner scope',settings},admin.token,'POST',201);
+ const invite=await call('/tournaments/'+tournament.id+'/invites',{email:'owner-security@example.test'},admin.token);
+ const owner=await call('/auth/accept-invite',{token:invite.token,email:'owner-security@example.test',password:'owner-security-password-123'});
+ await call('/auth/admins',null,owner.token,'GET',403);
+ await call('/auth/admins',{...input,email:'forbidden-admin@example.test',currentPassword:'owner-security-password-123'},owner.token,'POST',403);
+ await call('/auth/admins',{...input,email:'owner-security@example.test'},admin.token,'POST',409);
+ assert.equal((await call('/auth/session',null,owner.token)).role,'organizer');
+});
+
+test('password changes require the current password, revoke old sessions and affect only the signed-in user',async()=>{
+ const {call,admin,sqlite}=await fixture();
+ const password='updated-admin-password-456';
+ const secondSession=await call('/auth/login',{email:'admin@example.test',password:'test-admin-password-123'});
+ const other=await call('/auth/admins',{email:'other-admin@example.test',password:'other-admin-password-123',currentPassword:'test-admin-password-123'},admin.token);
+ const otherLogin=await call('/auth/login',{email:other.user.email,password:'other-admin-password-123'});
+ await call('/auth/change-password',{currentPassword:'test-admin-password-123',newPassword:password},null,'POST',401);
+ await call('/auth/change-password',{currentPassword:'wrong',newPassword:password},admin.token,'POST',401);
+ await call('/auth/change-password',{currentPassword:'test-admin-password-123',newPassword:'short'},admin.token,'POST',400);
+ await call('/auth/change-password',{currentPassword:'test-admin-password-123',newPassword:'test-admin-password-123'},admin.token,'POST',400);
+ const changed=await call('/auth/change-password',{currentPassword:'test-admin-password-123',newPassword:password,userId:other.user.id,email:other.user.email},admin.token);
+ assert.equal(changed.user.email,'admin@example.test');assert.notEqual(changed.token,admin.token);
+ assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM sessions WHERE user_id=?').get(admin.user.id).n,1);
+ assert.equal((await call('/auth/session',null,admin.token)).signedIn,false);
+ assert.equal((await call('/auth/session',null,secondSession.token)).signedIn,false);
+ assert.equal((await call('/auth/session',null,changed.token)).signedIn,true);
+ assert.equal((await call('/auth/session',null,otherLogin.token)).signedIn,true);
+ await call('/auth/login',{email:'admin@example.test',password:'test-admin-password-123'},null,'POST',401);
+ const login=await call('/auth/login',{email:'admin@example.test',password});assert.equal(login.user.role,'admin');
+ await call('/auth/login',{email:other.user.email,password:'other-admin-password-123'});
+});
+
+test('sensitive account actions rate limit repeated current-password failures',async()=>{
+ const {call,admin,sqlite}=await fixture();
+ for(let i=0;i<5;i++)await call('/auth/change-password',{currentPassword:'wrong',newPassword:'new-secure-password-123'},admin.token,'POST',401);
+ await call('/auth/change-password',{currentPassword:'test-admin-password-123',newPassword:'new-secure-password-123'},admin.token,'POST',429);
+ sqlite.prepare('UPDATE login_attempts SET window_start=0').run();
+ const changed=await call('/auth/change-password',{currentPassword:'test-admin-password-123',newPassword:'new-secure-password-123'},admin.token);
+ assert.ok(changed.token);
+});
+
+test('public live directory includes enabled live events with closed registration and excludes private or archived tournaments',async()=>{
+ const {call,admin}=await fixture();
+ const open=await call('/tournaments',{name:'Open for registration',settings:{...settings,liveEnabled:false}},admin.token,'POST',201);
+ const live=await call('/tournaments',{name:'Live with closed registration',settings:{...settings,registrationOpen:false,liveEnabled:true}},admin.token,'POST',201);
+ await call('/tournaments',{name:'Private event',settings:{...settings,registrationOpen:false,liveEnabled:false}},admin.token,'POST',201);
+ await call('/tournaments',{name:'Archived event',settings:{...settings,archived:true,liveEnabled:true}},admin.token,'POST',201);
+ const list=(await call('/public-tournaments')).tournaments;
+ assert.deepEqual(new Set(list.map(t=>t.id)),new Set([open.id,live.id]));
+ assert.equal(list.find(t=>t.id===live.id).registrationOpen,false);assert.equal(list.find(t=>t.id===live.id).liveEnabled,true);
+ for(const key of ['settings','paymentPhone','upi','terms'])assert.equal(JSON.stringify(list).includes('"'+key+'"'),false);
+ assert.deepEqual((await call('/open-tournaments')).tournaments.map(t=>t.id),[open.id]);
+});

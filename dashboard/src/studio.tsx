@@ -207,6 +207,7 @@ export default function Studio() {
           <Archive size={18} />
           Archive
         </button>
+        <a className="side-nav" href={route('/account')}><Settings size={18}/> Account settings</a>
         <a className="side-nav" href={route('/contact')}><Phone size={18}/> Contact support</a>
         {session?.role === 'admin' && <a className="side-nav" href={route('/support')}><Mail size={18}/> Support inbox</a>}
         <div className="sidebar-note">

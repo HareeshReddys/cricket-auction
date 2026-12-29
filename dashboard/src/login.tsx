@@ -7,7 +7,7 @@ import SocialFooter from "./social-footer";
 export default function Login({
   mode = "login",
   token = "",
-  returnTo = "/",
+  returnTo = "/dashboard",
 }: {
   mode?: string;
   token?: string;

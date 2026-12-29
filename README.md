@@ -141,3 +141,11 @@ The platform name remains **Auction Dashboard**. The destination repository is `
 The Pages workflow verifies the project and publishes the frontend at `/cricket/`. Configure repository variable `BOUNDARY_API_URL` with the Worker URL and enable GitHub Pages using GitHub Actions. The API stays on the existing Cloudflare Worker and D1 database so tournament data is preserved. Add the new Pages origin to `FRONTEND_ORIGIN` and apply migration `0006_support_messages.sql` before publishing the contact form. Creating the new GitHub repository does not transfer Cloudflare ownership or reset administrator credentials.
 
 Use a separate `dashboard` Git remote for the new repository. The original `origin` remains available; new changes are published only to the requested new destination.
+
+### Home and account settings
+
+The root route `#/` is the public home page. It explains registration, auctions, organizer payment verification, player cards and support. The organizer workspace is now `#/dashboard`; existing tournament auction, registration and live links continue to work. `#/live` lists public, non-archived tournaments with live coverage enabled, including events whose player registration is closed.
+
+Use `#/account` after signing in to change your own password. The current password is required; a successful change revokes prior sessions and signs the current browser in with a new session. Platform administrators can also list administrators and create a new administrator using a distinct email, a password of at least 12 characters, and their own current password. Anonymous visitors and tournament owners cannot create administrators. Repeated current-password failures are rate limited. No existing production password is changed by deploying these controls.
+
+Both production destinations are maintained: `https://auctiondashboardcricket.github.io/cricket/` and `https://hareeshreddys.github.io/cricket-auction/`. They use the same API and tournament database.
