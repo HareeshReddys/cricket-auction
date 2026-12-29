@@ -45,7 +45,7 @@ function startNextDrawRound() {
   if (drawLocked() || randomDraw.id || drawAvailablePlayers().length) return;
   randomDraw.seen.clear();
   randomDraw.round++;
-  randomDraw.message = 'New round ready. Skipped players are available again.';
+  randomDraw.message = 'New round ready. Skipped and unsold players are available again.';
   renderRandomDraw();
 }
 async function confirmDrawSale() {
@@ -73,9 +73,35 @@ async function confirmDrawSale() {
       randomDraw.seen.add(id);
       randomDraw.id = null;
       randomDraw.message = p.name + ' sold to ' + team.name + ' for ' + fmt(price) + '. Team roster and budget updated.';
-      showSoldCelebration(p.name, p.role, price, team.name, team.color);
     } else {
       randomDraw.message = 'Sale could not be confirmed. Check the connection or refresh message above before retrying.';
+    }
+  } finally {
+    randomDraw.saving = false;
+    renderRandomDraw();
+  }
+}
+async function markDrawUnsold() {
+  if (drawLocked() || !randomDraw.revealed) return;
+  var p = drawSelectedPlayer();
+  if (!p) return;
+  var id = p.id;
+  randomDraw.saving = true;
+  renderRandomDraw();
+  var state = auctPlayers.map(function(a) {
+    return { id: a.id, basePrice: a.basePrice, status: a.id === id ? 'unsold' : a.status,
+      soldTo: a.id === id ? null : a.soldTo, soldPrice: a.id === id ? 0 : a.soldPrice,
+      isFree: a.id === id ? false : !!a.isFree, comment: a.comment || '' };
+  });
+  try {
+    var saved = await saveAuctionToSheet(teams, state);
+    if (saved) {
+      if (announcedPlayerId === id) publishLivePlayer(null);
+      randomDraw.seen.add(id);
+      randomDraw.id = null;
+      randomDraw.message = p.name + ' marked unsold. Available again in the next round.';
+    } else {
+      randomDraw.message = 'Unsold status could not be saved. Check the connection or refresh message above before retrying.';
     }
   } finally {
     randomDraw.saving = false;
@@ -90,11 +116,11 @@ function renderRandomDraw() {
     randomDraw.id = null;
     randomDraw.message = 'The selected player is no longer eligible. Draw another player.';
   }
-  var disabled = randomDraw.saving || !currentTournament || currentTournament.settings.archived ? ' disabled' : '';
+  var disabled = drawLocked() ? ' disabled' : '';
   document.getElementById('nb-draw').textContent = eligible.length;
   var html = '<div class="draw-heading"><div><div class="draw-eyebrow">PLAYER DRAW · ROUND ' + randomDraw.round + '</div><h1>Random Draw</h1><p>Draw any available player, reveal their card, then choose a team and sale price.</p></div>'
     + '<div class="draw-count"><strong>' + eligible.length + '</strong><span>Available players</span></div></div>'
-    + '<div class="draw-summary">' + available.length + ' left to draw this round · Skipped players return next round. All verified players waiting for auction or marked unsold are eligible.</div>';
+    + '<div class="draw-summary">' + available.length + ' left to draw this round · Skipped and unsold players return next round. All verified players waiting for auction or marked unsold are eligible.</div>';
   if (currentTournament?.settings.archived) html += '<p class="draw-notice">This tournament is archived. Random Draw is read only.</p>';
   if (randomDraw.message) html += '<p class="draw-notice" role="status">' + esc(randomDraw.message) + '</p>';
   if (!p) {
@@ -116,7 +142,7 @@ function renderRandomDraw() {
     });
     html += '</select><label for="drawPrice">Sale price</label><input class="inp" id="drawPrice" type="number" min="' + p.basePrice + '" step="1" value="' + esc(randomDraw.price) + '" oninput="randomDraw.price=this.value"' + disabled + '/><p class="draw-hint">Minimum ' + fmt(p.basePrice) + '. Team budgets are checked before saving.</p>'
       + (!teams.length ? '<p class="draw-notice">Add a team in Auction Setup to assign this player.</p>' : '')
-      + '<div class="draw-actions"><button class="btn btn-gold" onclick="confirmDrawSale()"' + (disabled || (!randomDraw.team ? ' disabled' : '')) + '>' + (randomDraw.saving ? 'Saving sale…' : 'Confirm sale') + '</button><button class="btn btn-ghost" onclick="skipDrawPlayer()"' + disabled + '>Skip this round</button></div></div></section>';
+      + '<div class="draw-actions"><button class="btn btn-gold" onclick="confirmDrawSale()"' + (disabled || (!randomDraw.team ? ' disabled' : '')) + '>' + (randomDraw.saving ? 'Saving…' : 'Confirm sale') + '</button><button class="btn draw-unsold" onclick="markDrawUnsold()"' + disabled + '>Unsold</button><button class="btn btn-ghost" onclick="skipDrawPlayer()"' + disabled + '>Skip this round</button></div></div></section>';
   }
   el.innerHTML = html;
 }

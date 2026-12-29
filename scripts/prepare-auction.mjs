@@ -58,6 +58,9 @@ s = s.replace('placeholder="🔍 Search player in teams..."', 'placeholder="Sear
   .replace('🔨 Live Auction <span', 'Live auction <span')
   .replace('🏆 Teams</button>', 'Teams</button>')
   .replace('❌ Unsold <span', 'Unsold <span');
+// Outcomes use a plain notification; remove the legacy fullscreen animations.
+s = s.replace(/\/\/ CELEBRATION[\s\S]*?(?=<\/script>)/, "// Plain outcome feedback is loaded below.\n")
+  .replace(/<div id="soldCelebration"[\s\S]*?(?=<!-- FULL PHOTO MODAL -->)/, '<div id="soldCelebration" hidden style="display:none"></div><div id="unsoldStamp" hidden style="display:none"></div>\n');
 s = s.replace("</body>", '<script src="auction-runtime.js"></script><script src="auction-player-card.js"></script><script src="auction-draw.js"></script><script src="auction-feedback.js"></script></body>');
 s = s
   .replaceAll('String(c||"").replace', "csvSafe(c).replace")
