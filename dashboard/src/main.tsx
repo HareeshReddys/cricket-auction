@@ -12,9 +12,11 @@ import Login from "./login";
 import Contact from "./contact";
 import SupportInbox from "./support-inbox";
 import { API } from "./client";
+import { useScrollReveal } from "./scroll-reveal";
 import "./styles.css";
 import "./theme.css";
 function App() {
+  useScrollReveal();
   const [hash, setHash] = useState(location.hash.slice(1) || "/");
   useEffect(() => {
     const update = () => setHash(location.hash.slice(1) || "/");
