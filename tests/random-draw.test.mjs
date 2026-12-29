@@ -10,7 +10,7 @@ function fixture() {
     if (!elements.has(id)) elements.set(id, { innerHTML: '', appendChild() {}, insertBefore() {} });
     return elements.get(id);
   }
-  const calls = [];
+  const calls = [], feedback = [];
   const c = vm.createContext({
     document: { getElementById: element, createElement: () => ({ innerHTML: '' }), querySelector: element },
     auctPlayers: [
@@ -25,7 +25,7 @@ function fixture() {
     mutationPending: false, fetchPending: false, currentTournament: { settings: { archived: false } },
     esc: s => String(s ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;'),
     fmt: n => '₹' + n, isPhotoURL: s => !!s, previewURL: s => s,
-    updateAll() {}, goPage() {}, showSoldCelebration(...args) { calls.push(args); },
+    updateAll() {}, goPage() {}, showSoldCelebration(...args) { feedback.push({ type: 'sold', args }); }, showUnsoldStamp(name) { feedback.push({ type: 'unsold', name }); },
     announcedPlayerId: null, publishLivePlayer() {},
     registrationDetailsMarkup() { return ''; },
     playerIdentityMarkup() { return '<div>Player P-001 · From: Hyderabad</div>'; },
@@ -37,7 +37,7 @@ function fixture() {
     return true;
   };
   vm.runInContext(source, c);
-  return { c, calls, html: () => element('randomDrawContent').innerHTML };
+  return { c, calls, feedback, element, html: () => element('randomDrawContent').innerHTML };
 }
 
 test('draw includes pending and unsold players, excludes sold and unverified players, and hides identity until reveal', () => {
@@ -212,4 +212,81 @@ test('unsold failures preserve the revealed selection, block duplicate actions a
   c.fetchPending = true;
   await c.markDrawUnsold();
   assert.equal(requests, 1);
+});
+
+
+test('Sold opens team and amount inputs; selecting a team does not replace the native dropdown', () => {
+  const { c, html, element } = fixture();
+  c.drawRandomPlayer(); c.revealDrawPlayer();
+  assert.match(html(), /onclick="openDrawSale\(\)"[^>]*>Sold</);
+  assert.doesNotMatch(html(), /id="drawTeam"/);
+  c.openDrawSale();
+  assert.match(html(), /id="drawTeam"/);
+  assert.match(html(), /Sold amount/);
+  const before = html();
+  c.selectDrawTeam('t');
+  assert.equal(c.randomDraw.team, 't');
+  assert.equal(element('drawConfirmSale').disabled, false);
+  assert.equal(html(), before);
+});
+
+test('a completed background refresh re-enables Random Draw controls and preserves team and amount', async () => {
+  const { c, html } = fixture();
+  c.drawRandomPlayer(); c.revealDrawPlayer(); c.openDrawSale();
+  c.selectDrawTeam('t'); c.randomDraw.price = '200';
+  const runtime = await fs.readFile(new URL('../dashboard/public/auction-runtime.js', import.meta.url), 'utf8');
+  vm.runInContext(runtime.match(/^loadData=async function.*$/m)[0], c);
+  c.snapshot = async () => {
+    assert.equal(c.fetchPending, true);
+    c.renderRandomDraw();
+    assert.match(html(), /id="drawTeam"[^>]* disabled/);
+  };
+  await c.loadData();
+  assert.equal(c.fetchPending, false);
+  assert.doesNotMatch(html(), /id="drawTeam"[^>]* disabled/);
+  assert.match(html(), /value="t" selected/);
+  assert.match(html(), /id="drawPrice"[^>]*value="200"/);
+});
+
+test('draw feedback is displayed only after successful saves, and unsold needs no team or amount', async () => {
+  const { c, feedback } = fixture();
+  c.drawRandomPlayer(); c.revealDrawPlayer();
+  c.randomDraw.price = '';
+  await c.markDrawUnsold();
+  assert.deepEqual(feedback, [{ type: 'unsold', name: 'Alice' }]);
+  c.drawRandomPlayer(); c.revealDrawPlayer(); c.randomDraw.team = 't'; c.randomDraw.price = '200';
+  c.saveAuctionToSheet = async () => false;
+  await c.confirmDrawSale();
+  assert.equal(feedback.length, 1);
+  await c.markDrawUnsold();
+  assert.equal(feedback.length, 1);
+});
+
+test('live-auction sale and unsold feedback wait for successful persistence', async () => {
+  const { c, feedback, element } = fixture();
+  const runtime = await fs.readFile(new URL('../dashboard/public/auction-runtime.js', import.meta.url), 'utf8');
+  vm.runInContext(runtime.split('// Both outcomes are confirmed by the server before feedback is shown.')[1].split('// Poll only a')[0], c);
+  c.closeM = () => {};
+  c.bidPlayer = c.auctPlayers[2];
+  element('bidInp').value = '200';
+  let resolve, savedState;
+  c.saveAuctionToSheet = async (_, state) => { savedState = state; return new Promise(done => { resolve = done; }); };
+  const sale = c.assignTeam('t');
+  assert.equal(feedback.length, 0);
+  assert.equal(savedState.find(p => p.id === 'c').soldTo, 't');
+  assert.equal(savedState.find(p => p.id === 'c').soldPrice, 200);
+  resolve(true); await sale;
+  assert.equal(feedback[0].type, 'sold');
+  c.bidPlayer = c.auctPlayers[2];
+  element('bidInp').value = '';
+  const unsold = c.handleUnsold();
+  assert.equal(feedback.length, 1);
+  assert.equal(savedState.find(p => p.id === 'c').status, 'unsold');
+  assert.equal(savedState.find(p => p.id === 'c').soldTo, null);
+  resolve(false); await unsold;
+  assert.equal(feedback.length, 1);
+  assert.equal(c.bidPlayer.id, 'c');
+  const retry = c.handleUnsold();
+  resolve(true); await retry;
+  assert.equal(feedback[1].type, 'unsold');
 });

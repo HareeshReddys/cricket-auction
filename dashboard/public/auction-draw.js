@@ -1,5 +1,5 @@
 /* Random round for all verified, unassigned players. Auction records and budgets use the existing API. */
-var randomDraw = { id: null, revealed: false, seen: new Set(), round: 1, team: '', price: '', saving: false, message: '' };
+var randomDraw = { id: null, revealed: false, seen: new Set(), round: 1, team: '', price: '', saving: false, saleOpen: false, message: '' };
 
 function drawEligiblePlayers() {
   return auctPlayers.filter(function(p) {
@@ -23,6 +23,7 @@ function drawRandomPlayer() {
   randomDraw.id = p.id;
   randomDraw.revealed = false;
   randomDraw.team = '';
+  randomDraw.saleOpen = false;
   randomDraw.price = String(p.basePrice);
   randomDraw.message = '';
   renderRandomDraw();
@@ -47,6 +48,16 @@ function startNextDrawRound() {
   randomDraw.round++;
   randomDraw.message = 'New round ready. Skipped and unsold players are available again.';
   renderRandomDraw();
+}
+function openDrawSale() {
+  if (drawLocked() || !randomDraw.revealed || !drawSelectedPlayer()) return;
+  randomDraw.saleOpen = true;
+  renderRandomDraw();
+}
+function selectDrawTeam(value) {
+  randomDraw.team = value;
+  var confirm = document.getElementById('drawConfirmSale');
+  if (confirm) confirm.disabled = drawLocked() || !value;
 }
 async function confirmDrawSale() {
   if (drawLocked() || !randomDraw.revealed) return;
@@ -73,6 +84,7 @@ async function confirmDrawSale() {
       randomDraw.seen.add(id);
       randomDraw.id = null;
       randomDraw.message = p.name + ' sold to ' + team.name + ' for ' + fmt(price) + '. Team roster and budget updated.';
+      showSoldCelebration(p.name, p.role, price, team.name, team.color);
     } else {
       randomDraw.message = 'Sale could not be confirmed. Check the connection or refresh message above before retrying.';
     }
@@ -100,6 +112,7 @@ async function markDrawUnsold() {
       randomDraw.seen.add(id);
       randomDraw.id = null;
       randomDraw.message = p.name + ' marked unsold. Available again in the next round.';
+      showUnsoldStamp(p.name);
     } else {
       randomDraw.message = 'Unsold status could not be saved. Check the connection or refresh message above before retrying.';
     }
@@ -136,13 +149,22 @@ function renderRandomDraw() {
     if (isPhotoURL(p.photo)) html += '<img class="draw-photo" src="' + esc(p.photo) + '" alt="' + esc(p.name) + '"/>';
     else html += '<div class="draw-photo draw-placeholder" aria-label="No player photo">🏏</div>';
     html += '</div><div class="draw-player-details"><h2>' + esc(p.name) + '</h2>' + playerIdentityMarkup(p.id, true) + '<p>' + esc(p.role) + '</p><p>Base price <strong>' + fmt(p.basePrice) + '</strong></p>'
-      + (p.availability ? '<p>' + esc(p.availability) + '</p>' : '') + registrationDetailsMarkup(p.id) + '</div></div><div class="draw-sale"><h2>Pick up this player</h2><p>The player joins the selected team after the sale is saved.</p><label for="drawTeam">Team</label><select class="inp" id="drawTeam" onchange="randomDraw.team=this.value;renderRandomDraw()"' + disabled + '><option value="">Choose a team</option>';
-    teams.forEach(function(t) {
-      html += '<option value="' + esc(t.id) + '"' + (t.id === randomDraw.team ? ' selected' : '') + (t.budget < p.basePrice ? ' disabled' : '') + '>' + esc(t.name) + ' · ' + fmt(t.budget) + ' left' + (t.budget < p.basePrice ? ' (low budget)' : '') + '</option>';
-    });
-    html += '</select><label for="drawPrice">Sale price</label><input class="inp" id="drawPrice" type="number" min="' + p.basePrice + '" step="1" value="' + esc(randomDraw.price) + '" oninput="randomDraw.price=this.value"' + disabled + '/><p class="draw-hint">Minimum ' + fmt(p.basePrice) + '. Team budgets are checked before saving.</p>'
-      + (!teams.length ? '<p class="draw-notice">Add a team in Auction Setup to assign this player.</p>' : '')
-      + '<div class="draw-actions"><button class="btn btn-gold" onclick="confirmDrawSale()"' + (disabled || (!randomDraw.team ? ' disabled' : '')) + '>' + (randomDraw.saving ? 'Saving…' : 'Confirm sale') + '</button><button class="btn draw-unsold" onclick="markDrawUnsold()"' + disabled + '>Unsold</button><button class="btn btn-ghost" onclick="skipDrawPlayer()"' + disabled + '>Skip this round</button></div></div></section>';
+      + (p.availability ? '<p>' + esc(p.availability) + '</p>' : '') + registrationDetailsMarkup(p.id) + '</div></div><div class="draw-sale"><h2>Auction decision</h2>';
+    if (randomDraw.saleOpen) {
+      html += '<p>Choose the winning team and sold amount, then confirm the sale.</p><label for="drawTeam">Team</label><select class="inp" id="drawTeam" onchange="selectDrawTeam(this.value)"' + disabled + '><option value="">Choose a team</option>';
+      teams.forEach(function(t) {
+        html += '<option value="' + esc(t.id) + '"' + (t.id === randomDraw.team ? ' selected' : '') + (t.budget < p.basePrice ? ' disabled' : '') + '>' + esc(t.name) + ' · ' + fmt(t.budget) + ' left' + (t.budget < p.basePrice ? ' (low budget)' : '') + '</option>';
+      });
+      html += '</select><label for="drawPrice">Sold amount</label><input class="inp" id="drawPrice" type="number" min="' + p.basePrice + '" step="1" value="' + esc(randomDraw.price) + '" oninput="randomDraw.price=this.value"' + disabled + '/><p class="draw-hint">Minimum ' + fmt(p.basePrice) + '. Team budgets are checked before saving.</p>'
+        + (!teams.length ? '<p class="draw-notice">Add a team in Auction Setup to assign this player.</p>' : '');
+    } else {
+      html += '<p>Sold: choose a team and amount. Unsold: no team or amount needed.</p>';
+    }
+    html += '<div class="draw-actions">' + (randomDraw.saleOpen
+      ? '<button id="drawConfirmSale" class="btn btn-gold" onclick="confirmDrawSale()"' + (disabled || (!randomDraw.team ? ' disabled' : '')) + '>' + (randomDraw.saving ? 'Saving…' : 'Confirm sold') + '</button>'
+      : '<button class="btn btn-gold" onclick="openDrawSale()"' + disabled + '>Sold</button>')
+      + '<button class="btn draw-unsold" onclick="markDrawUnsold()"' + disabled + '>Unsold</button><button class="btn btn-ghost" onclick="skipDrawPlayer()"' + disabled + '>Skip this round</button></div></div></section>';
+
   }
   el.innerHTML = html;
 }

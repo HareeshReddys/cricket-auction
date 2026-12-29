@@ -25,7 +25,7 @@ async function snapshot(){
 loadAuctionState=function(){};clearAuctionState=function(){};
 updateAll=function(){autoSyncVerified();updateStats();renderTable();renderRecent();updateBadges()};
 doLogin=function(){loadData()};
-loadData=async function(){if(mutationPending||fetchPending)return;fetchPending=true;try{await snapshot()}catch(e){failure(e);if(!allPlayers.length)restoreSnapshot()}finally{fetchPending=false}};
+loadData=async function(){if(mutationPending||fetchPending)return;fetchPending=true;try{await snapshot()}catch(e){failure(e);if(!allPlayers.length)restoreSnapshot()}finally{fetchPending=false;if(typeof renderRandomDraw==='function')renderRandomDraw()}};
 fetchAllPlayers=async function(){var d=await call(SCRIPT_URL+'?action=getAll');return d.data};
 loadAuctionFromSheet=function(){return loadData()};
 hardReset=function(){loadData()};
@@ -34,7 +34,7 @@ async function mutate(action,body){
  mutationPending=true;document.getElementById('saveBlocker').hidden=false;indicate('Saving…');
  try{await call(SCRIPT_URL,Object.assign({action:action},body));await snapshot();return true}
  catch(e){hideSoldCelebration();document.getElementById('unsoldStamp').style.display='none';try{await snapshot()}catch(_){}failure(e);return false}
- finally{mutationPending=false;document.getElementById('saveBlocker').hidden=true}
+ finally{mutationPending=false;document.getElementById('saveBlocker').hidden=true;if(typeof renderRandomDraw==='function')renderRandomDraw()}
 }
 saveAuctionToSheet=function(t,a){return mutate('saveAuction',{teams:t,auctState:a,revision:serverRevision})};
 saveAuctionState=function(){return saveAuctionToSheet(teams,auctPlayers.map(function(p){return {id:p.id,basePrice:p.basePrice,status:p.status,soldTo:p.soldTo,soldPrice:p.soldPrice,isFree:p.isFree||false,comment:p.comment||''}}))};
@@ -49,8 +49,21 @@ removeTeam=function(id){if(auctPlayers.some(function(p){return p.soldTo===id})){
 importTeams=async function(){var code=prompt('Paste the teams code from this tournament:');if(!code)return;try{var d=JSON.parse(decodeURIComponent(escape(atob(code.trim()))));await saveAuctionToSheet(d.teams,d.auctState||[])}catch(e){failure(new Error('Invalid team import code.'))}};
 var originalFreeAdd=confirmFreeAdd;
 confirmFreeAdd=function(){var team=teams.find(function(t){return t.id===document.getElementById('freeAddTeamId').value});var n=Number(document.getElementById('freeAmount').value);if(!team||!Number.isSafeInteger(n)||n<0||n>team.budget){notify('Enter an amount within the team budget.');return}originalFreeAdd()};
-var originalAssign=assignTeam;
-assignTeam=function(id){var p=Number(document.getElementById('bidInp').value),t=teams.find(function(t){return t.id===id});if(!bidPlayer||!t||!Number.isSafeInteger(p)||p<bidPlayer.basePrice||p>t.budget){notify('Bid must meet the base price and team budget.');return}originalAssign(id)};
+// Both outcomes are confirmed by the server before feedback is shown.
+function auctionOutcomeState(id, status, teamId, price) {
+ return auctPlayers.map(function(p){return {id:p.id,basePrice:p.basePrice,status:p.id===id?status:p.status,soldTo:p.id===id?teamId:p.soldTo,soldPrice:p.id===id?price:p.soldPrice,isFree:p.id===id?false:!!p.isFree,comment:p.comment||''}});
+}
+assignTeam=async function(id){
+ if(mutationPending||fetchPending||!bidPlayer||currentTournament?.settings.archived)return;
+ var p=Number(document.getElementById('bidInp').value),t=teams.find(function(t){return t.id===id}),player=bidPlayer;
+ if(!t||!Number.isSafeInteger(p)||p<player.basePrice||p>t.budget){notify('Bid must meet the base price and team budget.');return}
+ if(await saveAuctionToSheet(teams,auctionOutcomeState(player.id,'sold',id,p))){closeM('bidModal');bidPlayer=null;showSoldCelebration(player.name,player.role,p,t.name,t.color)}
+};
+handleUnsold=async function(){
+ if(mutationPending||fetchPending||!bidPlayer||currentTournament?.settings.archived)return;
+ var player=bidPlayer;
+ if(await saveAuctionToSheet(teams,auctionOutcomeState(player.id,'unsold',null,0))){closeM('bidModal');bidPlayer=null;showUnsoldStamp(player.name)}
+};
 // Poll only a tiny version response. Do not disrupt an active bid or form.
 setInterval(async function(){if(document.visibilityState!=='visible'||mutationPending||fetchPending||document.querySelector('.overlay.open')||document.activeElement?.matches('input,textarea,select'))return;try{var d=await call(apiRoot+'/version');if(d.version!==serverVersion)await loadData()}catch(e){indicate('Connection interrupted · retrying',true)}},3000);
 window.addEventListener('beforeunload',function(e){if(mutationPending){e.preventDefault();e.returnValue=''}});
