@@ -58,7 +58,7 @@ s = s.replace('placeholder="🔍 Search player in teams..."', 'placeholder="Sear
   .replace('🔨 Live Auction <span', 'Live auction <span')
   .replace('🏆 Teams</button>', 'Teams</button>')
   .replace('❌ Unsold <span', 'Unsold <span');
-s = s.replace("</body>", '<script src="auction-runtime.js"></script><script src="auction-player-card.js"></script><script src="auction-draw.js"></script></body>');
+s = s.replace("</body>", '<script src="auction-runtime.js"></script><script src="auction-player-card.js"></script><script src="auction-draw.js"></script><script src="auction-feedback.js"></script></body>');
 s = s
   .replaceAll('String(c||"").replace', "csvSafe(c).replace")
   .replaceAll('String(p[k]||"").replace', "csvSafe(p[k]).replace");
