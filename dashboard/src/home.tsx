@@ -1,6 +1,7 @@
+import { WhatsAppLink } from './whatsapp';
 import CricketAnimation from './cricket-animation';
 import { useEffect, useState } from 'react';
-import { ArrowRight, ArrowUpRight, Menu, X, Users, Trophy, Radio, CreditCard, ShieldCheck, LayoutDashboard, ClipboardCheck, UserPlus, Phone, Mail, Check, ChevronRight, Settings } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Menu, X, Users, Trophy, Radio, CreditCard, ShieldCheck, LayoutDashboard, ClipboardCheck, UserPlus, Mail, Check, ChevronRight, Settings } from 'lucide-react';
 import { BrandLogo, brand } from './brand';
 import SocialFooter from './social-footer';
 import { route } from './client';
@@ -37,6 +38,6 @@ export default function Home({section=''}:{section?:string}){
  {icon:Settings,title:'Account settings',copy:'Change your password. Administrators can create another admin.',url:'/account'},
  {icon:Mail,title:'Contact & support',copy:'Talk to us about tournament setup or send a support request.',url:'/contact'},
  ].map(item=><a key={item.title} href={route(item.url)}><item.icon size={23}/><h3>{item.title}</h3><p>{item.copy}</p><span>Open <ArrowUpRight size={15}/></span></a>)}</div></div></section>
- <section className="home-section home-contact-cta" id="home-contact"><div><span className="home-section-kicker">LET’S BUILD YOUR NEXT TOURNAMENT</span><h2>Your game. Your community.<br/>We’ll help with the details.</h2><p>Questions about registrations, payments or your auction? Get in touch.</p></div><div><a className="button primary" href={route('/contact')}>Contact us <ArrowRight size={17}/></a><a href={'tel:'+brand.supportPhone}><Phone size={16}/>{brand.supportPhoneDisplay}</a><a href={'mailto:'+brand.supportEmail}><Mail size={16}/>{brand.supportEmail}</a></div></section>
+ <section className="home-section home-contact-cta" id="home-contact"><div><span className="home-section-kicker">LET’S BUILD YOUR NEXT TOURNAMENT</span><h2>Your game. Your community.<br/>We’ll help with the details.</h2><p>Questions about registrations, payments or your auction? Get in touch.</p></div><div><a className="button primary" href={route('/contact')}>Contact us <ArrowRight size={17}/></a><WhatsAppLink/><a href={'mailto:'+brand.supportEmail}><Mail size={16}/>{brand.supportEmail}</a></div></section>
  </main><div className="home-footer"><SocialFooter/></div></div>;
 }

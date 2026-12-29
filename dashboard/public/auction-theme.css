@@ -39,3 +39,5 @@
 @keyframes auction-ball-entry{from{opacity:0;transform:translateX(-100px) rotate(-200deg)}to{opacity:1;transform:translateX(0) rotate(0)}}
 @media(prefers-reduced-motion:reduce){.auction-page-heading:after{animation:none!important}}
 .draw-actions .draw-unsold{background:#352538;color:#f1bdc6;border:1px solid #76505f}.draw-actions .draw-unsold:hover:not(:disabled){background:#473044}.draw-actions{flex-wrap:wrap}.draw-actions>button{min-height:42px}
+
+.auction-platform-info>a.support-whatsapp{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;padding:10px;border:1px solid #45d99050;border-radius:11px;background:#25d36612;color:#66e6a4}.auction-platform-info>a.support-whatsapp:hover{background:#25d36626}.support-whatsapp:focus-visible{outline:2px solid #88eab6;outline-offset:4px}

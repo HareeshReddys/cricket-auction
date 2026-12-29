@@ -1,0 +1,4 @@
+.support-whatsapp,.dashboard-footer-contact a.support-whatsapp,.home-contact-cta>div:last-child>a.support-whatsapp{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;flex:none;padding:10px;margin:0;border:1px solid #45d99050;border-radius:11px;background:#25d36612;color:#66e6a4;line-height:1;transition:background .15s,border-color .15s}
+.support-whatsapp:hover,.dashboard-footer-contact a.support-whatsapp:hover,.home-contact-cta>div:last-child>a.support-whatsapp:hover{background:#25d36626;color:#8af0bb;border-color:#65e5a77a}
+.support-whatsapp:focus-visible{outline:2px solid #88eab6;outline-offset:4px}.dashboard-footer-contact .support-whatsapp svg{margin:0}
+.contact-method .contact-whatsapp-icon{color:#177a4a;background:#e5f7ed}

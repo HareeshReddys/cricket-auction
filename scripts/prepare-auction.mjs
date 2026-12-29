@@ -1,5 +1,8 @@
 import fs from "node:fs/promises";
 const brand = JSON.parse(await fs.readFile(new URL("../dashboard/brand.json", import.meta.url), "utf8"));
+const supportContact = JSON.parse(await fs.readFile(new URL("../dashboard/support-contact.json", import.meta.url), "utf8"));
+const whatsappHref = 'https://wa.me/' + brand.supportPhone.replace(/\D/g, '') + '?text=' + encodeURIComponent(supportContact.whatsappMessage);
+const whatsappLink = `<a class="support-whatsapp" href="${whatsappHref}" target="_blank" rel="noopener noreferrer" aria-label="Message Auction Dashboard on WhatsApp" title="Message us on WhatsApp"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${supportContact.whatsappIconPath}"/></svg></a>`;
 let s = await fs.readFile(new URL("../index.html", import.meta.url), "utf8");
 s = s
   .replace(/var SCRIPT_URL=.*?;/, 'var SCRIPT_URL="";')
@@ -31,7 +34,7 @@ s = s.replace(
 );
 const socialLinks = [["instagram", "Follow on Instagram"], ["youtube", "Subscribe on YouTube"], ["facebook", "Follow on Facebook"]]
   .map(([platform, label]) => `<a href="${brand[platform]}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`).join("");
-s = s.replace('</div><!-- /app -->', `<footer class="auction-creator-footer"><section class="auction-platform-info"><h2>${brand.dashboardName}</h2><p>Player registrations, team auctions and live results.</p><a href="tel:${brand.supportPhone}">${brand.supportPhoneDisplay}</a>${brand.supportEmail ? `<a href="mailto:${brand.supportEmail}">${brand.supportEmail}</a>` : ""}<nav aria-label="Explore the platform"><a href="./#/" target="_top">Home</a><a href="./#/dashboard" target="_top">Organizer dashboard</a><a href="./#/register" target="_top">Player registration</a><a href="./#/live" target="_top">Live auctions</a><a href="./#/contact" target="_top">Contact us</a><a href="./#/account" target="_top">Account settings</a></nav></section><div><small>CRICKET. COMMUNITY. UPDATES.</small><strong>${brand.name}</strong><span>${brand.handle} · ${brand.tagline}</span></div><nav aria-label="Follow ${brand.name}">${socialLinks}</nav></footer></div><!-- /app -->`);
+s = s.replace('</div><!-- /app -->', `<footer class="auction-creator-footer"><section class="auction-platform-info"><h2>${brand.dashboardName}</h2><p>Player registrations, team auctions and live results.</p>${whatsappLink}${brand.supportEmail ? `<a href="mailto:${brand.supportEmail}">${brand.supportEmail}</a>` : ""}<nav aria-label="Explore the platform"><a href="./#/" target="_top">Home</a><a href="./#/dashboard" target="_top">Organizer dashboard</a><a href="./#/register" target="_top">Player registration</a><a href="./#/live" target="_top">Live auctions</a><a href="./#/contact" target="_top">Contact us</a><a href="./#/account" target="_top">Account settings</a></nav></section><div><small>CRICKET. COMMUNITY. UPDATES.</small><strong>${brand.name}</strong><span>${brand.handle} · ${brand.tagline}</span></div><nav aria-label="Follow ${brand.name}">${socialLinks}</nav></footer></div><!-- /app -->`);
 s = s.replace(/<title>.*?<\/title>/, `<title>${brand.dashboardName}</title>`)
   .replace('<div class="brand">CRICKET <span>AUCTION</span></div>', `<div class="brand auction-brand" data-brand="${brand.dashboardName}"><span class="auction-monogram" aria-hidden="true">a.</span><div>${brand.dashboardName}<small>AUCTIONEER WORKSPACE</small></div></div>`);
 // Keep the existing controls, with consistent orientation across all tabs.
