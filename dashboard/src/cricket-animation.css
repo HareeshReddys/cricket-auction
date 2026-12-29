@@ -1,0 +1,15 @@
+.cricket-scene{position:relative;isolation:isolate;width:100%;min-width:0;border:1px solid #82e4cf24;border-radius:14px;background:radial-gradient(ellipse at 65% 30%,#21516a80,transparent 65%),#0a2b43;overflow:hidden}
+.cricket-scene>svg{display:block;width:100%;height:auto}
+.cricket-scene-caption{position:absolute;bottom:10px;left:16px;font-size:10px;color:#a8cfda;letter-spacing:.4px}
+.cricket-motion-toggle{position:absolute;bottom:9px;right:10px;display:grid;place-items:center;width:28px;height:28px;border:1px solid #a4e5d947;border-radius:50%;background:#0a2b43;color:#c4f6e7;cursor:pointer}
+.cricket-motion-toggle:hover{background:#245466}.cricket-motion-toggle:focus-visible{outline:2px solid #a4eddb;outline-offset:3px}
+.cricket-delivery{transform:translate(75px,174px);animation:cricket-delivery 7s ease-in-out infinite}
+.cricket-bat{transform-origin:347px 145px;animation:cricket-shot 7s ease-in-out infinite}
+.cricket-scene[data-paused=true] *{animation-play-state:paused!important}
+@keyframes cricket-delivery{0%,12%{transform:translate(65px,155px);opacity:0}16%{opacity:1}34%{transform:translate(215px,223px)}46%{transform:translate(339px,190px);opacity:1}64%{transform:translate(461px,56px);opacity:0}100%{transform:translate(461px,56px);opacity:0}}
+@keyframes cricket-shot{0%,34%{transform:rotate(24deg)}43%{transform:rotate(-18deg)}50%,65%{transform:rotate(-105deg)}82%,100%{transform:rotate(24deg)}}
+.home-preview>.cricket-scene{margin-top:10px}.hero-art.cricket-hero-art{display:flex;align-items:center;padding:24px 26px 24px 0}.cricket-hero-art .cricket-scene{max-width:470px;margin:auto}
+@media(max-width:760px){.hero-art.cricket-hero-art{position:relative;width:100%;padding:12px 0 0;inset:auto;height:auto;display:flex}.cricket-hero-art .cricket-scene{max-width:390px}.cricket-scene-caption{font-size:9px}}
+@media(prefers-reduced-motion:reduce){.cricket-scene *{animation:none!important}.cricket-delivery{transform:translate(215px,223px);opacity:1}.cricket-motion-toggle{display:none}}
+.studio .hero-art.cricket-hero-art{opacity:1}
+@media(max-width:760px){.studio .hero{height:auto;flex-direction:column}.studio .hero-copy{width:100%;padding:26px 22px 12px}.studio .hero-art.cricket-hero-art{padding:0 20px 20px;flex:none}.studio .hero-art.cricket-hero-art .cricket-scene{max-width:390px}}

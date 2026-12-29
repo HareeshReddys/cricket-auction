@@ -1,4 +1,5 @@
 "use client";
+import CricketAnimation from "./cricket-animation";
 import { useEffect, useState, useCallback } from "react";
 import {
   ArrowUpRight,
@@ -337,25 +338,7 @@ export default function Studio() {
                 <ArrowUpRight size={18} />
               </button>
             </div>
-            <div className="hero-art" aria-hidden="true">
-              <div className="orbit orbit1" />
-              <div className="orbit orbit2" />
-              <div className="pitch">
-                <div className="pitch-line" />
-                <div className="stumps">
-                  <i />
-                  <i />
-                  <i />
-                </div>
-              </div>
-              <div className="cricket-ball" />
-              <div className="hero-art-label">
-                PLAY TOGETHER.
-                <br />
-                <strong>WIN TOGETHER.</strong>
-              </div>
-              <div className="spark">✳</div>
-            </div>
+            <div className="hero-art cricket-hero-art"><CricketAnimation /></div>
           </section>
           {error && (
             <div className="error" role="alert">
