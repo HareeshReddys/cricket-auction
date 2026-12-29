@@ -134,14 +134,10 @@ Rejected player cards include **Edit details & resubmit** while the tournament i
 
 `#/contact` provides the reference-inspired contact layout and telephone link. The configured public support number is in `dashboard/brand.json`; the configured support email is `auctiondashboardcricket@gmail.com`. Contact submissions are stored in D1 after migration `0006_support_messages.sql`. Administrators can read the latest 100 requests and mark them read at `#/support`; tournament owners cannot access this inbox. The public endpoint validates fields, uses a honeypot and limits submissions to 10 per hour per hashed source address.
 
-### Deploying through a new GitLab account
+### New GitHub deployment
 
-The project name remains **Auction Dashboard**. Create the dedicated mailbox and GitLab account first; choose passwords and complete verification and account terms directly with those providers. No mailbox address is reserved by this repository.
+The platform name remains **Auction Dashboard**. The destination repository is `https://github.com/auctiondashboardcricket/cricket` and the dedicated support address is `auctiondashboardcricket@gmail.com`.
 
-1. Create a new GitLab repository, then add its clone URL as a separate `gitlab` remote. Do not replace the existing remote until the new deployment is working.
-2. Set the GitLab CI/CD variable `BOUNDARY_API_URL` to the deployed Worker URL. The checked-in `.gitlab-ci.yml` verifies the project and publishes `dashboard/dist` using GitLab Pages. It derives Vite's base path from `CI_PAGES_URL`.
-3. To deploy the existing Worker from GitLab, configure masked/protected `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, plus `FRONTEND_ORIGIN` with the exact new Pages origin. Retain the old origin as a comma-separated entry while transitioning if the existing site should remain usable.
-4. Run the manual `publish-api` job to apply D1 migrations and deploy the API. Existing tournament data stays in the configured D1 database; creating a GitLab account does not transfer ownership of Cloudflare resources.
-5. Verify the new Pages URL, administrator login, registration, live results and contact form before changing any public links. Add the verified support email to `dashboard/brand.json` only after the mailbox exists.
+The Pages workflow verifies the project and publishes the frontend at `/cricket/`. Configure repository variable `BOUNDARY_API_URL` with the Worker URL and enable GitHub Pages using GitHub Actions. The API stays on the existing Cloudflare Worker and D1 database so tournament data is preserved. Add the new Pages origin to `FRONTEND_ORIGIN` and apply migration `0006_support_messages.sql` before publishing the contact form. Creating the new GitHub repository does not transfer Cloudflare ownership or reset administrator credentials.
 
-The current reference-inspired changes are prepared locally for the requested new destination. They have not been published to the existing GitHub Pages production site.
+Use a separate `dashboard` Git remote for the new repository. The original `origin` remains available; new changes are published only to the requested new destination.
