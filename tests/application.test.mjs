@@ -62,7 +62,7 @@ class Bucket {
 }
 async function fixture(databaseAssets = false) {
   const sqlite = new DatabaseSync(":memory:");
-  for (const file of ["0001_tournaments.sql", "0002_accounts_and_sync.sql", "0003_database_assets.sql", "0004_live_player.sql", "0005_player_numbers.sql"])
+  for (const file of ["0001_tournaments.sql", "0002_accounts_and_sync.sql", "0003_database_assets.sql", "0004_live_player.sql", "0005_player_numbers.sql", "0006_support_messages.sql"])
     sqlite.exec(
       await fs.readFile(
         new URL("../backend/migrations/" + file, import.meta.url),
@@ -763,4 +763,27 @@ test('rejected players securely edit and resubmit while preserving contact ident
  await call(root+'/player-edit',{...access,action:'save',version:edit.version,fields},null,'POST',409);
  sqlite.prepare("UPDATE tournaments SET settings=json_set(settings,'$.archived',json('true')) WHERE id=?").run(t.id);
  await call(root+'/player-edit',{...access,action:'save',version:fresh.version,fields},null,'POST',409);
+});
+
+test('contact requests are validated, rate limited, and visible only to platform administrators',async()=>{
+ const {call,admin,sqlite}=await fixture();
+ const body={name:'Test Organizer',email:'organizer@example.test',subject:'Auction setup',message:'Please help us configure our tournament.'};
+ const sent=await call('/contact',body,null,'POST',201);assert.ok(sent.reference);
+ await call('/support/messages',null,null,'GET',401);
+ await call('/support/messages/'+sent.reference,{status:'read'},null,'PATCH',401);
+ let inbox=await call('/support/messages',null,admin.token);assert.equal(inbox.messages.length,1);assert.equal(inbox.messages[0].message,body.message);assert.equal(inbox.messages[0].status,'new');assert.equal(inbox.messages[0].sender_key,undefined);
+ await call('/support/messages/'+sent.reference,{status:'read'},admin.token,'PATCH');
+ inbox=await call('/support/messages',null,admin.token);assert.equal(inbox.messages[0].status,'read');
+ await call('/support/messages/'+sent.reference,{status:'invalid'},admin.token,'PATCH',400);
+ await call('/support/messages/missing',{status:'read'},admin.token,'PATCH',404);
+ await call('/contact',{...body,email:'bad-email'},null,'POST',400);
+ await call('/contact',{...body,message:'Short'},null,'POST',400);
+ await call('/contact',{...body,website:'spam.invalid'});assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM support_messages').get().n,1);
+ const tournament=await call('/tournaments',{name:'Scoped owner',settings},admin.token,'POST',201);
+ const invite=await call('/tournaments/'+tournament.id+'/invites',{email:'owner-contact@example.test'},admin.token);
+ const owner=await call('/auth/accept-invite',{token:invite.token,email:'owner-contact@example.test',password:'owner-test-password-123'});
+ await call('/support/messages',null,owner.token,'GET',403);
+ await call('/support/messages/'+sent.reference,{status:'read'},owner.token,'PATCH',403);
+ for(let i=1;i<10;i++)await call('/contact',{...body,subject:'Request '+i},null,'POST',201);
+ await call('/contact',body,null,'POST',429);
 });

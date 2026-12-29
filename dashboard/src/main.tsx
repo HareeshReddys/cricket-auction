@@ -7,6 +7,8 @@ import PlayerCard from "./player-card";
 import PlayerEdit from "./player-edit";
 import Directory from "./register-directory";
 import Login from "./login";
+import Contact from "./contact";
+import SupportInbox from "./support-inbox";
 import { API } from "./client";
 import "./styles.css";
 import "./theme.css";
@@ -19,6 +21,8 @@ function App() {
   }, []);
   const url = new URL(hash, "https://app.local"),
     parts = url.pathname.split("/").filter(Boolean);
+  if (parts[0] === 'contact') return <Contact/>;
+  if (parts[0] === 'support') return <SupportInbox/>;
   if (parts[0] === 'player-edit' && parts[1] && parts[2]) return <PlayerEdit id={parts[1]} regId={parts[2]} token={url.searchParams.get('token') || ''}/>;
   if (parts[0] === 'player-card' && parts[1] && parts[2]) return <PlayerCard id={parts[1]} regId={parts[2]} token={url.searchParams.get('token') || ''}/>;
   if (parts[0] === "register" && parts[1])

@@ -129,3 +129,19 @@ Profiles open on CricHeroes in a separate tab using the visitor's own CricHeroes
 New registrations receive a private player card link. Players can check their latest status, see organizer comments and download a PNG with their photo, tournament, name, player number, role, town, status and check time. Downloaded cards record the status at download time. Existing players can receive a private link through **Prepare private player card link** in their organizer detail view. Keep this link private.
 
 Rejected player cards include **Edit details & resubmit** while the tournament is active. Corrections preserve the registered phone, player number and payment records, and return the player to Pending verification. Conditional writes prevent stale submissions from overriding newer reviews.
+
+### Contact page and support inbox
+
+`#/contact` provides the reference-inspired contact layout and telephone link. The configured public support number is in `dashboard/brand.json`; the email row remains hidden until a real support mailbox is created and configured. Contact submissions are stored in D1 after migration `0006_support_messages.sql`. Administrators can read the latest 100 requests and mark them read at `#/support`; tournament owners cannot access this inbox. The public endpoint validates fields, uses a honeypot and limits submissions to 10 per hour per hashed source address.
+
+### Deploying through a new GitLab account
+
+The project name remains **Auction Dashboard**. Create the dedicated mailbox and GitLab account first; choose passwords and complete verification and account terms directly with those providers. No mailbox address is reserved by this repository.
+
+1. Create a new GitLab repository, then add its clone URL as a separate `gitlab` remote. Do not replace the existing remote until the new deployment is working.
+2. Set the GitLab CI/CD variable `BOUNDARY_API_URL` to the deployed Worker URL. The checked-in `.gitlab-ci.yml` verifies the project and publishes `dashboard/dist` using GitLab Pages. It derives Vite's base path from `CI_PAGES_URL`.
+3. To deploy the existing Worker from GitLab, configure masked/protected `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, plus `FRONTEND_ORIGIN` with the exact new Pages origin. Retain the old origin as a comma-separated entry while transitioning if the existing site should remain usable.
+4. Run the manual `publish-api` job to apply D1 migrations and deploy the API. Existing tournament data stays in the configured D1 database; creating a GitLab account does not transfer ownership of Cloudflare resources.
+5. Verify the new Pages URL, administrator login, registration, live results and contact form before changing any public links. Add the verified support email to `dashboard/brand.json` only after the mailbox exists.
+
+The current reference-inspired changes are prepared locally for the requested new destination. They have not been published to the existing GitHub Pages production site.

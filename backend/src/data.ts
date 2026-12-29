@@ -10,6 +10,7 @@ import {
 import type { Context } from "./types.ts";
 import {
   requireUser,
+  digest,
   requireAdmin,
   requireTournament,
   canManage,
@@ -142,6 +143,28 @@ export async function dataApi(req: Request, parts: string[], ctx: Context) {
   async function handle(req: Request, parts: string[]) {
     const url = new URL(req.url);
     const method = req.method;
+    if (parts[0] === 'contact' && method === 'POST') {
+      const b = await body();
+      if (b.website) return json({ success:true });
+      const name=text(b.name,100,true), email=text(b.email,254,true).toLowerCase(), subject=text(b.subject,150) || 'Tournament inquiry', message=text(b.message,6000,true);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || message.length<10) throw new AppError('Enter a valid email and a message of at least 10 characters.');
+      const sender=await digest('contact:'+ (req.headers.get('CF-Connecting-IP') || 'unknown'));
+      const id=crypto.randomUUID(),now=new Date().toISOString(),cutoff=new Date(Date.now()-3600000).toISOString();
+      const result=await db().prepare("INSERT INTO support_messages(id,name,email,subject,message,sender_key,created_at) SELECT ?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM support_messages WHERE sender_key=? AND created_at>=?)<10").bind(id,name,email,subject,message,sender,now,sender,cutoff).run();
+      if(!result.meta.changes)throw new AppError('Too many requests. Please try again later or call support.',429);
+      return json({success:true,reference:id},201);
+    }
+    if (parts[0] === 'support' && parts[1] === 'messages') {
+      requireAdmin(ctx);
+      if(method==='GET')return json({messages:(await db().prepare('SELECT id,name,email,subject,message,status,created_at FROM support_messages ORDER BY created_at DESC LIMIT 100').all()).results});
+      if(method==='PATCH' && parts[2]){
+        const b=await body();if(!['new','read'].includes(b.status))throw new AppError('Choose a valid message status.');
+        const result=await db().prepare('UPDATE support_messages SET status=? WHERE id=?').bind(b.status,parts[2]).run();
+        if(!result.meta.changes)throw new AppError('Message not found.',404);
+        return json({success:true});
+      }
+      throw new AppError('Unsupported support action.',400);
+    }
     if (parts[0] === "assets" && method === "GET") {
       const file = await storage.get(parts[1]);
       if (!file) throw new AppError("Image not found.", 404);
